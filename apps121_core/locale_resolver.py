@@ -5,8 +5,8 @@ Deutsch, nicht Französisch; ein Deutscher im Urlaub in Italien will nicht
 plötzlich italienische Preise. Deshalb hat jede der beiden Fragen ihre eigene
 Kette, und die IP entscheidet **nie** über die Sprache:
 
-    Sprache : Cookie → Accept-Language → Land→Sprache      → Standard
-    Land    : Cookie → Land vom Proxy   → Sprache→Heimatland → Standard
+    Sprache : Adresse → Cookie → Accept-Language → Land→Sprache      → Standard
+    Land    : Adresse → Cookie → Land vom Proxy   → Sprache→Heimatland → Standard
 
 Zuerst gewinnt, wer zuerst antwortet. Die Kette läuft einmal beim ersten
 Besuch; danach steht das Ergebnis im Cookie und ist damit die kanonische
@@ -16,6 +16,28 @@ auseinanderlaufen.
 
 Das Land kommt ausschließlich aus dem Reverse-Proxy-Header (siehe
 `geo_country.py`), nie aus einem eigenen IP-Nachschlag in der App.
+
+**Die Adresse steht vorn.** Wer `/fr/francais/...` aufruft, hat die Sprache
+gerade eben gewählt — deutlicher als jedes Cookie aus einem früheren Besuch.
+Deshalb ist sie die erste Stufe beider Ketten. Sie erreicht das Backend über den
+Kopf `X-Locale` (`HEADER_ADRESSE`), den der API-Client aus dem Pfad füllt; die
+Zuordnung `francais → fr` kennt nur das Frontend, also schickt es den fertigen
+Code. Ohne Kopf ist es wie zuvor: kein Signal, nächste Stufe.
+
+Für **angemeldete** Nutzer gilt das nicht — dort gewinnt weiterhin, was am Konto
+steht. Die Adresse ist eine Stufe der anonymen Kette, kein Überschreiben des
+Kontos.
+
+**Wer Sprach-Präfixe in der Adresse führt, muss das Cookie der Adresse folgen
+lassen.** Das ist die zweite Hälfte derselben Zusage: Wenn das Cookie die
+kanonische Auskunft ist, dann ist eine Adresse wie `/fr/francais/...`, der kein
+Cookie folgt, eine zweite, widersprechende Auskunft. Die Seite spricht dann die
+eine Sprache und die Meldung des Backends darunter die andere. Am 18.09.2026
+auf paperball.finance gemessen: „La connexion a échoué : Ungültige
+Anmeldedaten" — das Frontend schrieb das Cookie nur, wenn die Adresse den
+Zustand änderte, und beim ersten Laden stand die Sprache dort schon aus dem
+Pfad. Der Fehler ist geräuschlos: kein Log, keine Ausnahme, HTTP 200. Der
+Wächter dazu liegt in `packages/locale-cookie/`.
 
 **Warum das hierher gehört.** Die Messung vom 28.07.2026
 (`docs/INVENTORY.md`) fand `locale_resolver.py` in fünf Apps — **kein
@@ -94,6 +116,25 @@ SPRACHE_HEIMATLAND: dict[str, str] = {
 }
 
 
+#: Der Kopf, mit dem die Adresse ans Backend reist.
+#:
+#: Warum ein Kopf und nicht der Pfad der Anfrage: Die Anfrage geht an
+#: `/api/auth/login`, das Sprach-Präfix steht in der Adresse des *Browsers*.
+#: Das Backend kann es also nicht selbst sehen — es muss mitgeschickt werden.
+#: Und warum nicht das Cookie schreiben lassen: ein Kopf wirkt schon bei der
+#: allerersten Anfrage, ohne Schreib-Umweg, und kann dem Pfad nicht
+#: widersprechen, weil er bei jeder Anfrage neu aus ihm entsteht.
+HEADER_ADRESSE = "X-Locale"
+
+
+@dataclass(frozen=True)
+class Adresse:
+    """Was das Sprach-Präfix der Adresse aussagt — beides oder nichts davon."""
+
+    sprache: str | None = None
+    land: str | None = None
+
+
 @dataclass(frozen=True)
 class Sprachraum:
     """Was eine App führt — ihre einzige Wahrheit darüber.
@@ -127,6 +168,24 @@ def normalisiere_land(wert: str | None) -> str | None:
     if wert and len(wert) == 2 and wert.isalpha():
         return wert.upper()
     return None
+
+
+def adresse_aus_header(wert: str | None, *, raum: Sprachraum) -> Adresse:
+    """`X-Locale: fr-FR` → Adresse(sprache="fr", land="FR").
+
+    Das Land darf fehlen (`fr`). Was die App nicht führt oder was unlesbar ist,
+    gilt als **kein** Signal — dann greift die nächste Stufe der Kette, sichtbar
+    statt heimlich. Ein Kopf, den irgendwer von außen setzt, kann so nur
+    zwischen den Sprachen wählen, die die App ohnehin hat.
+    """
+    if not wert:
+        return Adresse()
+    stuecke = wert.strip().split("-", 1)
+    sprache = normalisiere_sprache(stuecke[0], raum=raum)
+    if sprache is None:
+        # Ohne Sprache ist auch das Land aus derselben Quelle nichts wert.
+        return Adresse()
+    return Adresse(sprache=sprache, land=normalisiere_land(stuecke[1] if len(stuecke) > 1 else None))
 
 
 def sprache_aus_accept_language(header: str | None, *, raum: Sprachraum) -> str | None:
@@ -165,15 +224,23 @@ def sprache_aus_accept_language(header: str | None, *, raum: Sprachraum) -> str 
 
 def bestimme_sprache(
     *,
+    adresse: Adresse | None,
     cookie: str | None,
     accept_language: str | None,
     land_vom_proxy: str | None,
     raum: Sprachraum,
 ) -> str:
-    """Cookie → Accept-Language → Land→Sprache → Standard."""
+    """Adresse → Cookie → Accept-Language → Land→Sprache → Standard.
+
+    `adresse` hat **keine** Vorgabe, obwohl `None` ein gültiger Wert ist: Eine
+    App, die den Kopf nicht ausliest, soll das entscheiden müssen und nicht
+    stillschweigend bei der alten Kette bleiben. Wer die Datei aktualisiert,
+    aktualisiert die Aufrufstelle im selben Beitrag (Regel #16).
+    """
     aus_land = LAND_STANDARDSPRACHE.get((land_vom_proxy or "").upper())
     return (
-        normalisiere_sprache(cookie, raum=raum)
+        (adresse.sprache if adresse else None)
+        or normalisiere_sprache(cookie, raum=raum)
         or sprache_aus_accept_language(accept_language, raum=raum)
         # Auch die Landessprache muss die App führen — sonst zeigte sie
         # Schlüssel statt Text.
@@ -184,14 +251,16 @@ def bestimme_sprache(
 
 def bestimme_land(
     *,
+    adresse: Adresse | None,
     cookie: str | None,
     land_vom_proxy: str | None,
     sprache: str,
     raum: Sprachraum,
 ) -> str:
-    """Cookie → Land vom Proxy → Sprache→Heimatland → Standard."""
+    """Adresse → Cookie → Land vom Proxy → Sprache→Heimatland → Standard."""
     return (
-        normalisiere_land(cookie)
+        (adresse.land if adresse else None)
+        or normalisiere_land(cookie)
         or normalisiere_land(land_vom_proxy)
         or SPRACHE_HEIMATLAND.get(sprache)
         or raum.standard_land

@@ -278,3 +278,85 @@ def test_zu_viele_adressen_werden_abgewiesen():
         client_metadaten_pruefen(
             {**GUT, "redirect_uris": [f"https://a{i}.example/cb" for i in range(11)]}
         )
+
+
+# ── Gleichstand Schlüssel ↔ OAuth (Koordinator-Befund 15.10.2026) ──────────
+
+import types  # noqa: E402
+
+import oauth_regeln  # noqa: E402
+
+_QUELLE = Path(oauth_regeln.__file__).read_text(encoding="utf-8")
+
+
+def test_gleiche_mengen_sind_gleich():
+    assert oauth_regeln.scope_abweichungen(schluessel=["read", "write", "delete"], oauth=("delete", "read", "write")) == []
+
+
+def test_finance_vom_15_10_faellt_auf():
+    """Schlüssel kannten watchlist:write, OAuth nicht — 13 Tools über claude.ai unerreichbar."""
+    fehler = oauth_regeln.scope_abweichungen(
+        schluessel={"read", "run_simulation", "watchlist:write"}, oauth=("read", "run_simulation")
+    )
+    assert len(fehler) == 1 and "watchlist:write" in fehler[0]
+
+
+def test_news_umgekehrt_faellt_auf():
+    fehler = oauth_regeln.scope_abweichungen(schluessel={"read"}, oauth=("read", "write"))
+    assert len(fehler) == 1 and "'write'" in fehler[0]
+
+
+def test_begruendete_ausnahme_geht_durch():
+    assert oauth_regeln.scope_abweichungen(
+        schluessel={"read", "write", "admin"},
+        oauth={"read", "write"},
+        nur_schluessel={"admin": "Verwaltungs-Tools nur für Skripte, nie über einen Connector"},
+    ) == []
+
+
+@pytest.mark.parametrize("grund", ["", "   ", None])
+def test_ausnahme_ohne_grund_zaehlt_nicht(grund):
+    fehler = oauth_regeln.scope_abweichungen(
+        schluessel={"read", "admin"}, oauth={"read"}, nur_schluessel={"admin": grund}
+    )
+    assert len(fehler) == 1
+
+
+def test_veraltete_ausnahme_faellt_auf():
+    """Nach dem Angleichen darf kein Freibrief stehen bleiben."""
+    fehler = oauth_regeln.scope_abweichungen(
+        schluessel={"read", "admin"}, oauth={"read", "admin"}, nur_schluessel={"admin": "früher so"}
+    )
+    assert len(fehler) == 1 and "stale" in fehler[0]
+    fehler = oauth_regeln.scope_abweichungen(
+        schluessel={"read"}, oauth={"read"}, nur_oauth={"write": "gibt es gar nicht"}
+    )
+    assert len(fehler) == 1 and "stale" in fehler[0]
+
+
+@pytest.mark.parametrize(
+    ("fundstelle", "ersatz", "fall"),
+    [
+        ("for scope in sorted(key - oa):", "for scope in []:", "finance"),
+        ("for scope in sorted(oa - key):", "for scope in []:", "news"),
+        ('if not (ausnahmen_key.get(scope) or "").strip():', "if scope not in ausnahmen_key:", "ohne_grund"),
+        ("if scope not in key - oa:", "if False:", "veraltet"),
+    ],
+    ids=["schluessel_mehr", "oauth_mehr", "leerer_grund", "veraltete_ausnahme"],
+)
+def test_gegenprobe_jede_teilregel(fundstelle, ersatz, fall):
+    assert _QUELLE.count(fundstelle) == 1, fundstelle
+    modul = types.ModuleType("oauth_regeln_sabotiert")
+    sys.modules[modul.__name__] = modul
+    try:
+        exec(compile(_QUELLE.replace(fundstelle, ersatz), "sabotiert", "exec"), modul.__dict__)
+    finally:
+        sys.modules.pop(modul.__name__, None)
+    pruefungen = {
+        "finance": lambda m: m.scope_abweichungen(schluessel={"read", "x:write"}, oauth={"read"}),
+        "news": lambda m: m.scope_abweichungen(schluessel={"read"}, oauth={"read", "write"}),
+        "ohne_grund": lambda m: m.scope_abweichungen(schluessel={"read", "admin"}, oauth={"read"}, nur_schluessel={"admin": ""}),
+        "veraltet": lambda m: m.scope_abweichungen(schluessel={"read"}, oauth={"read"}, nur_schluessel={"admin": "x"}),
+    }
+    assert pruefungen[fall](oauth_regeln) != []
+    assert pruefungen[fall](modul) == []

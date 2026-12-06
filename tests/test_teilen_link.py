@@ -206,3 +206,117 @@ def test_grenzwerte_sind_gesetzt_und_plausibel():
     assert MAX_GUELTIG == timedelta(days=365)
     assert DEFAULT_GUELTIG < MAX_GUELTIG
     assert RATE_LIMIT_JE_MINUTE == 60
+
+
+# ---------------------------------------------------------------------------
+# Verlängern (Spec-Regel 1)
+# ---------------------------------------------------------------------------
+
+
+def test_verlaengern_rechnet_ab_heute_nicht_ab_dem_alten_datum():
+    """Zwei Klicks auf „ein Jahr" dürfen kein zweites Jahr ergeben — sonst ist
+    die Obergrenze aus Regel 1 mit einer Schleife umgangen."""
+    from teilen_link import ablauf
+
+    assert ablauf(jetzt=JETZT, gueltig=MAX_GUELTIG) == JETZT + MAX_GUELTIG
+    with pytest.raises(TeilenLinkFehler):
+        ablauf(jetzt=JETZT, gueltig=MAX_GUELTIG + timedelta(days=1))
+    with pytest.raises(TeilenLinkFehler):
+        ablauf(jetzt=JETZT.replace(tzinfo=None), gueltig=DEFAULT_GUELTIG)
+
+
+# ---------------------------------------------------------------------------
+# Bindung an eine Mail-Adresse (Spec-Regel 7)
+# ---------------------------------------------------------------------------
+
+
+def test_adresse_wird_normalisiert_und_unsinn_abgelehnt():
+    from teilen_link import adresse_normalisieren
+
+    assert adresse_normalisieren("  Max.Muster@Kunde.DE ") == "max.muster@kunde.de"
+    for falsch in ("", "max", "max@", "@kunde.de", "max@kunde", "a b@kunde.de", "x" * 320 + "@a.de"):
+        with pytest.raises(TeilenLinkFehler):
+            adresse_normalisieren(falsch)
+
+
+def test_maskierte_adresse_verraet_den_namen_nicht():
+    """Die Seite sagt, wohin der Code geht — aber wer den Link weitergeleitet
+    bekommt, erfährt nicht, wem er gehört."""
+    from teilen_link import adresse_maskieren
+
+    maskiert = adresse_maskieren("max.muster@kunde.de")
+    assert maskiert == "m…@kunde.de"
+    assert "muster" not in maskiert
+
+
+def test_code_hat_sechs_ziffern_und_laeuft_ab():
+    from teilen_link import CODE_GUELTIG, CODE_STELLEN, code_erzeugen, code_wohlgeformt
+
+    neu = code_erzeugen(link_hash="a" * 64, jetzt=JETZT)
+    assert len(neu.code) == CODE_STELLEN and neu.code.isdigit()
+    assert code_wohlgeformt(neu.code)
+    assert neu.laeuft_ab_am == JETZT + CODE_GUELTIG
+    assert neu.code not in neu.code_hash
+
+
+def test_code_gilt_nur_fuer_seinen_link():
+    """Entscheidung c: zwei Links an dieselbe Adresse — der Code aus der Mail
+    zu A darf B nicht öffnen."""
+    from teilen_link import code_erzeugen, code_passt
+
+    neu = code_erzeugen(link_hash="a" * 64, jetzt=JETZT)
+    assert code_passt(neu.code, link_hash="a" * 64, gespeicherter_hash=neu.code_hash)
+    assert not code_passt(neu.code, link_hash="b" * 64, gespeicherter_hash=neu.code_hash)
+    falsch = f"{(int(neu.code) + 1) % 10**6:06d}"
+    assert not code_passt(falsch, link_hash="a" * 64, gespeicherter_hash=neu.code_hash)
+    for unsinn in ("", "12345", "1234567", "abcdef", " 123456"):
+        assert not code_passt(unsinn, link_hash="a" * 64, gespeicherter_hash=neu.code_hash)
+
+
+def test_codes_sind_nicht_vorhersagbar():
+    """Kämen die Codes aus einer Uhr oder `random`, wären gleichzeitig erzeugte
+    Codes gleich. Hundert Stück ohne Wiederholung ist die Gegenprobe."""
+    from teilen_link import code_erzeugen
+
+    codes = {code_erzeugen(link_hash="a" * 64, jetzt=JETZT).code for _ in range(100)}
+    assert len(codes) > 95
+
+
+def test_freigabe_ueberlebt_den_link_nie():
+    """Eine Gerätefreigabe, die länger trägt als der Link, wäre ein Zugang ohne
+    Ablauf durch die Hintertür (Regel 1)."""
+    from teilen_link import FREIGABE_GUELTIG, freigabe_erzeugen, freigabe_gilt, freigabe_wohlgeformt
+
+    lang = freigabe_erzeugen(jetzt=JETZT, link_laeuft_ab_am=JETZT + timedelta(days=300))
+    assert lang.laeuft_ab_am == JETZT + FREIGABE_GUELTIG
+    kurz = freigabe_erzeugen(jetzt=JETZT, link_laeuft_ab_am=JETZT + timedelta(days=2))
+    assert kurz.laeuft_ab_am == JETZT + timedelta(days=2)
+    assert freigabe_wohlgeformt(kurz.token) and not wohlgeformt(kurz.token)
+    assert kurz.token_hash == hashen(kurz.token)
+    with pytest.raises(TeilenLinkFehler):
+        freigabe_erzeugen(jetzt=JETZT, link_laeuft_ab_am=JETZT)
+
+    assert freigabe_gilt(laeuft_ab_am=JETZT + timedelta(seconds=1), jetzt=JETZT)
+    assert not freigabe_gilt(laeuft_ab_am=JETZT, jetzt=JETZT)
+    assert not freigabe_gilt(laeuft_ab_am=None, jetzt=JETZT)
+
+
+def test_link_und_freigabe_sind_nicht_vertauschbar():
+    """Ein Freigabe-Cookie als Link-Token (oder umgekehrt) darf nicht einmal
+    wohlgeformt sein — sonst prüft die Route das Falsche gegen die richtige Tabelle."""
+    from teilen_link import freigabe_erzeugen, freigabe_wohlgeformt
+
+    link = erzeugen(jetzt=JETZT)
+    freigabe = freigabe_erzeugen(jetzt=JETZT, link_laeuft_ab_am=link.laeuft_ab_am)
+    assert not freigabe_wohlgeformt(link.token)
+    assert not wohlgeformt(freigabe.token)
+
+
+def test_grenzwerte_der_bindung_sind_gesetzt():
+    from teilen_link import CODE_GUELTIG, CODE_STELLEN, CODE_VERSAND_JE_STUNDE, CODE_VERSUCHE, FREIGABE_GUELTIG
+
+    assert CODE_STELLEN == 6
+    assert CODE_GUELTIG == timedelta(minutes=15)
+    assert CODE_VERSUCHE == 5
+    assert CODE_VERSAND_JE_STUNDE == 3
+    assert FREIGABE_GUELTIG == timedelta(days=30)

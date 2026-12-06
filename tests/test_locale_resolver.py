@@ -13,9 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages" / "core-
 import pytest  # noqa: E402
 
 from locale_resolver import (  # noqa: E402
+    HEADER_ADRESSE,
     LAND_STANDARDSPRACHE,
+    Adresse,
     SPRACHE_HEIMATLAND,
     Sprachraum,
+    adresse_aus_header,
     bestimme_land,
     bestimme_sprache,
     heimatland,
@@ -100,6 +103,7 @@ def test_cookie_schlaegt_alles():
     die häufigste Beschwerde über mehrsprachige Seiten."""
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie="en",
             accept_language="de-DE,de;q=0.9",
             land_vom_proxy="DE",
@@ -112,6 +116,7 @@ def test_cookie_schlaegt_alles():
 def test_ohne_cookie_entscheidet_der_browser():
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie=None, accept_language="de-AT,de;q=0.9", land_vom_proxy="US", raum=KLEIN
         )
         == "de"
@@ -122,6 +127,7 @@ def test_ein_deutschsprachiger_in_zuerich_bekommt_deutsch():
     """Der Fall, für den Sprache und Land getrennt sind."""
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie=None, accept_language="de-DE", land_vom_proxy="CH", raum=FLOTTE
         )
         == "de"
@@ -131,6 +137,7 @@ def test_ein_deutschsprachiger_in_zuerich_bekommt_deutsch():
 def test_ohne_browsersprache_entscheidet_das_land():
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie=None, accept_language=None, land_vom_proxy="FR", raum=FLOTTE
         )
         == "fr"
@@ -142,6 +149,7 @@ def test_landessprache_die_die_app_nicht_fuehrt_wird_uebersprungen():
     stiller Rückfall auf Deutsch monatelang verdeckt hätte."""
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie=None, accept_language=None, land_vom_proxy="FR", raum=KLEIN
         )
         == "de"
@@ -151,6 +159,7 @@ def test_landessprache_die_die_app_nicht_fuehrt_wird_uebersprungen():
 def test_ganz_ohne_signal_gilt_der_standard():
     assert (
         bestimme_sprache(
+            adresse=None,
             cookie=None, accept_language=None, land_vom_proxy=None, raum=FLOTTE
         )
         == "en"
@@ -162,32 +171,32 @@ def test_ganz_ohne_signal_gilt_der_standard():
 
 def test_land_aus_dem_cookie_schlaegt_den_proxy():
     assert (
-        bestimme_land(cookie="AT", land_vom_proxy="DE", sprache="de", raum=FLOTTE) == "AT"
+        bestimme_land(adresse=None, cookie="AT", land_vom_proxy="DE", sprache="de", raum=FLOTTE) == "AT"
     )
 
 
 def test_ohne_cookie_gilt_das_land_vom_proxy():
     assert (
-        bestimme_land(cookie=None, land_vom_proxy="ch", sprache="de", raum=FLOTTE) == "CH"
+        bestimme_land(adresse=None, cookie=None, land_vom_proxy="ch", sprache="de", raum=FLOTTE) == "CH"
     )
 
 
 def test_ohne_laendersignal_das_heimatland_der_sprache():
     """Nicht alphabetisch raten: Deutsch gehört nach DE, nicht nach AT."""
     assert (
-        bestimme_land(cookie=None, land_vom_proxy=None, sprache="de", raum=FLOTTE) == "DE"
+        bestimme_land(adresse=None, cookie=None, land_vom_proxy=None, sprache="de", raum=FLOTTE) == "DE"
     )
     assert (
-        bestimme_land(cookie=None, land_vom_proxy=None, sprache="fr", raum=FLOTTE) == "FR"
+        bestimme_land(adresse=None, cookie=None, land_vom_proxy=None, sprache="fr", raum=FLOTTE) == "FR"
     )
     assert (
-        bestimme_land(cookie=None, land_vom_proxy=None, sprache="en", raum=FLOTTE) == "GB"
+        bestimme_land(adresse=None, cookie=None, land_vom_proxy=None, sprache="en", raum=FLOTTE) == "GB"
     )
 
 
 def test_ganz_ohne_signal_gilt_das_standardland():
     assert (
-        bestimme_land(cookie=None, land_vom_proxy=None, sprache="xx", raum=FLOTTE) == "GB"
+        bestimme_land(adresse=None, cookie=None, land_vom_proxy=None, sprache="xx", raum=FLOTTE) == "GB"
     )
 
 
@@ -218,3 +227,103 @@ def test_die_zuordnungen_widersprechen_sich_nicht():
     """Heimatland → Sprache muss wieder dieselbe Sprache ergeben."""
     for sprache, land in SPRACHE_HEIMATLAND.items():
         assert LAND_STANDARDSPRACHE.get(land) == sprache, f"{sprache} ↔ {land}"
+
+
+# ── Die Adresse als erste Stufe ─────────────────────────────────────────────
+# Gemessen am 18.09.2026 auf paperball.finance: `/fr/francais/login` war
+# franzoesisch, die Meldung darunter deutsch. Das Cookie stand noch auf `de` —
+# und war damals die erste Stufe. Jetzt steht die Adresse davor.
+
+
+def test_der_kopf_heisst_ueberall_gleich():
+    """Ein Kopf, den zwei Apps verschieden nennen, ist zwei Koepfe."""
+    assert HEADER_ADRESSE == "X-Locale"
+
+
+def test_die_adresse_schlaegt_das_cookie():
+    """Der gemessene Fall: franzoesische Adresse, deutsches Cookie von vorhin."""
+    assert (
+        bestimme_sprache(
+            adresse=Adresse(sprache="fr", land="FR"),
+            cookie="de",
+            accept_language="de-DE,de;q=0.9",
+            land_vom_proxy="DE",
+            raum=FLOTTE,
+        )
+        == "fr"
+    )
+    assert (
+        bestimme_land(
+            adresse=Adresse(sprache="fr", land="FR"),
+            cookie="DE",
+            land_vom_proxy="DE",
+            sprache="fr",
+            raum=FLOTTE,
+        )
+        == "FR"
+    )
+
+
+def test_ohne_kopf_bleibt_die_kette_wie_zuvor():
+    """Eine Anfrage ohne Praefix darf sich nicht anders verhalten als bisher."""
+    assert (
+        bestimme_sprache(
+            adresse=None, cookie="en", accept_language="de-DE", land_vom_proxy="DE", raum=KLEIN
+        )
+        == "en"
+    )
+    assert bestimme_land(adresse=None, cookie="AT", land_vom_proxy="DE", sprache="de", raum=FLOTTE) == "AT"
+
+
+def test_eine_adresse_ohne_land_laesst_die_laenderkette_weiterlaufen():
+    """`X-Locale: fr` sagt etwas ueber die Sprache und nichts ueber das Land."""
+    adresse = adresse_aus_header("fr", raum=FLOTTE)
+    assert adresse == Adresse(sprache="fr", land=None)
+    assert bestimme_sprache(
+        adresse=adresse, cookie="de", accept_language=None, land_vom_proxy="CH", raum=FLOTTE
+    ) == "fr"
+    assert bestimme_land(
+        adresse=adresse, cookie=None, land_vom_proxy="CH", sprache="fr", raum=FLOTTE
+    ) == "CH"
+
+
+def test_eine_sprache_die_die_app_nicht_fuehrt_ist_kein_signal():
+    """Sonst koennte ein Kopf von aussen die App in eine Sprache ohne Texte
+    schicken — und der Besucher saehe Schluessel statt Woertern."""
+    assert adresse_aus_header("fr-FR", raum=KLEIN) == Adresse()
+    assert (
+        bestimme_sprache(
+            adresse=adresse_aus_header("fr-FR", raum=KLEIN),
+            cookie="en",
+            accept_language=None,
+            land_vom_proxy=None,
+            raum=KLEIN,
+        )
+        == "en"
+    )
+
+
+@pytest.mark.parametrize("wert", [None, "", "   ", "-", "xx", "de-", "de-XXX", "de-1"])
+def test_unlesbare_koepfe_gelten_als_kein_signal(wert):
+    """Nicht „irgendwas Aehnliches", sondern nichts — dann greift die naechste
+    Stufe, sichtbar statt heimlich."""
+    adresse = adresse_aus_header(wert, raum=FLOTTE)
+    assert adresse.land is None
+    assert adresse.sprache in (None, "de")  # „de-" traegt eine gueltige Sprache
+
+
+def test_ein_kaputtes_land_nimmt_der_sprache_nichts():
+    """`de-XXX` ist als Land unlesbar — die Sprache darin bleibt gueltig."""
+    assert adresse_aus_header("de-XXX", raum=FLOTTE) == Adresse(sprache="de", land=None)
+
+
+def test_die_adresse_ist_ein_pflicht_argument():
+    """Ohne Vorgabe, damit eine App die Frage beantworten MUSS.
+
+    Sonst uebernaehme sie die neue Datei und bliebe stillschweigend bei der
+    alten Kette — genau der Fehler, den dieser Baustein abstellt.
+    """
+    with pytest.raises(TypeError):
+        bestimme_sprache(cookie=None, accept_language=None, land_vom_proxy=None, raum=KLEIN)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        bestimme_land(cookie=None, land_vom_proxy=None, sprache="de", raum=KLEIN)  # type: ignore[call-arg]

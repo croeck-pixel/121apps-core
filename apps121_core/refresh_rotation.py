@@ -1,23 +1,28 @@
 """Refresh-Token-Rotation: was tun, wenn der vorgelegte Token nicht der aktuelle ist?
 
+FLOTTENWEIT IDENTISCH — nicht pro App editieren (Regel #24).
+Quelle: 121apps-foundation/packages/core-py/refresh_rotation.py
+
 Flottenweit identische Entscheidungsregel. Beschlossen am 2026-07-31, nachdem
 dieselbe Fehlklasse in paperball-finance an einem Tag fünf Zwangs-Logouts
 erzeugt hat.
 
 Warum nur die ENTSCHEIDUNG und nicht die Speicherung
 ----------------------------------------------------
-Die Apps legen Sitzungen unterschiedlich ab:
+Die Apps legen Sitzungen unterschiedlich ab: als Hash des Tokens oder als
+Kennung des JWT, über ein synchrones oder asynchrones ORM oder mit SQL direkt,
+für eine oder zwei Anmeldeflächen. Den Stand je App führt `docs/ROLLOUT.md`
+im Fundament („Refresh-Rotation — Karenzfenster je App").
 
-* paperball-finance/-news: Tabelle `user_sessions`, ein Zeile je Gerät
-* survey, support, aufträge: EIN `current_refresh_jti` am *User*
-
-Ein gemeinsames Speicher-Modul müsste beides abbilden und wäre in jeder App
+Ein gemeinsames Speicher-Modul müsste all das abbilden und wäre in jeder App
 falsch. Der Fehler saß aber ohnehin nicht in der Speicherung, sondern in der
 Bewertung: jeder nicht-aktuelle Token galt als Diebstahl, und die Reaktion
 darauf war der Widerruf **aller** Sitzungen des Nutzers.
 
 Dieses Modul besitzt deshalb die Regel, die App besitzt ihre Tabellen. Die App
-ermittelt drei Tatsachen und bekommt eine Entscheidung zurück.
+ermittelt drei Tatsachen und bekommt eine Entscheidung zurück. Was sie danach
+antwortet und wie sie die drei Tatsachen ermittelt, steht in den Hinweisen am
+Ende dieser Datei — dort lagen die Fehler, die die Regel allein nicht verhindert.
 
 Was schiefging (Belege aus Prod)
 --------------------------------
@@ -58,9 +63,9 @@ class RefreshDecision(str, Enum):
     #: Regulär: neuen Token ausstellen, alten als Vorgänger merken.
     ROTATE = "rotate"
 
-    #: Paralleler Aufruf innerhalb der Karenz. Neuen Access-Token ausstellen,
-    #: aber NICHT erneut rotieren — und den mitgeschickten Refresh-Token
-    #: unverändert zurückgeben. Siehe Hinweis unten.
+    #: Paralleler Aufruf innerhalb der Karenz. Neuen Access-Token ausstellen —
+    #: und sonst nichts: NICHT erneut rotieren, keinen Refresh-Token ausgeben
+    #: oder zurückgeben, das Refresh-Cookie nicht anfassen. Siehe Hinweis 1 unten.
     ACCEPT_WITHIN_GRACE = "accept_within_grace"
 
     #: Ein Token dieser Sitzung, dessen Karenz abgelaufen ist. Das ist echte
@@ -126,22 +131,85 @@ def decide_refresh(
 
 
 # ---------------------------------------------------------------------------
-# Hinweis für Implementierende — die eigentliche Denkfalle
+# Hinweise für Implementierende — vier Denkfallen, alle real aufgetreten
 # ---------------------------------------------------------------------------
 #
-# Bei ACCEPT_WITHIN_GRACE muss die App den MITGESCHICKTEN Refresh-Token
-# unverändert zurückgeben und NICHT erneut rotieren.
+# 1. Bei ACCEPT_WITHIN_GRACE gibt es NUR einen neuen Access-Token
+# ---------------------------------------------------------------
 #
-# Rotiert sie stattdessen ein zweites Mal, überholen sich zwei Rotationen: Tab A
-# bekommt T1, Tab B bekommt T2, das Cookie trägt am Ende den Token, dessen
-# Antwort zuletzt ankam — und der andere ist beim nächsten Versuch weder aktuell
-# noch Vorgänger. Der Fehler wäre damit nur verschoben, nicht behoben.
+# Kein zweites Rotieren, kein Refresh-Token in der Antwort, kein Refresh- und
+# kein CSRF-Cookie. Der Client behält, was er hat.
 #
-# Und eine Ebene darüber, aus demselben Vorfall gelernt (finance PR #80):
-# Wenn ein Endpoint den Token in der Datenbank rotiert UND Cookies setzt, darf
-# danach nichts mehr werfen. Eine Ausnahme nach dem Rotieren verwirft das
-# Response-Objekt samt Set-Cookie-Headern — der Server ist weiter, der Browser
-# nicht, und beim nächsten Versuch sieht der alte Token wie Diebstahl aus. Genau
-# das war die eigentliche Ursache der Logouts; das Karenzfenster hat sie nur
-# abgemildert. Reihenfolge deshalb: erst alles bauen, was werfen kann, dann
-# rotieren und Cookies setzen.
+# Nicht erneut rotieren, weil sich zwei Rotationen überholen: Tab A bekommt T1,
+# Tab B bekommt T2, gespeichert ist nur noch T2. Kommt die Antwort von A zuletzt
+# an, trägt der Browser einen Token, der weder aktuell noch Vorgänger ist.
+#
+# Das Refresh-Cookie nicht anfassen, weil zwei Tabs EINES Browsers sich einen
+# Cookie-Speicher teilen und die Antwort gewinnt, die zuletzt ankommt. Die
+# Karenz-Antwort entsteht erst, nachdem die Rotation gespeichert ist — sie kommt
+# deshalb meist als zweite an. Was immer sie ins Refresh-Cookie schreibt,
+# überschreibt den eben rotierten Token:
+#
+# * Ein frisch erzeugter Token, dessen Kennung nirgends gespeichert ist: beim
+#   nächsten Erneuern ist er unbekannt (REJECT_ONLY), die Person ist abgemeldet
+#   und die Sitzung bleibt als aktive Zeile liegen. So in 121suite — drei
+#   Sitzungen in drei Tagen, behoben am 28.11.2026 (marketing-app#732).
+# * Der MITGESCHICKTE Token, „unverändert zurückgegeben". So stand es bis zum
+#   28.11.2026 in diesem Hinweis, und so hatten es fünf Apps gebaut. Dieser
+#   Token ist nur noch der Vorgänger und gilt bis zum Ende der Karenz. Das
+#   nächste Erneuern kommt aber erst, wenn der Access-Token abgelaufen ist,
+#   also lange danach: REVOKE_THIS_SESSION, die Sitzung ist beendet.
+#
+# Dasselbe gilt für Clients, die Tokens im Antwortkörper bekommen: die
+# Karenz-Antwort enthält keinen Refresh-Token, und der Client lässt seinen
+# gespeicherten stehen.
+#
+# Geht die Antwort der Rotation ganz verloren (Netzaussetzer), behält der
+# Client den alten Token. Er gilt bis zum Ende der Karenz, danach endet die
+# Sitzung. Das ist gewollt: Wer in der Karenz den AKTUELLEN Token nachreicht,
+# händigt ihn jedem aus, der den Vorgänger besitzt.
+#
+# Woran man den Fehler in der Sitzungstabelle erkennt: `last_used_at` liegt
+# wenige Millisekunden nach `rotated_at`, danach wurde die Sitzung nie wieder
+# benutzt. Und woran man ihn im Test NICHT erkennt: an zwei Clients mit je
+# eigenem Cookie-Speicher. Der Test braucht EINEN Speicher, in den beide
+# Antworten nacheinander geschrieben werden.
+#
+# 2. Die Sitzungszeile beim Bewerten sperren
+# ------------------------------------------
+#
+# `SELECT … FOR UPDATE` auf die Sitzungszeile, gehalten bis zum Commit der
+# Rotation. Ohne Sperre lesen zwei gleichzeitige Anfragen denselben Token beide
+# als den aktuellen und rotieren beide. Die zweite Rotation überschreibt die
+# erste, deren Token damit weder aktuell noch Vorgänger ist — Falle 1 auf
+# anderem Weg (nachgestellt in 121suite: von vier gleichzeitigen Anfragen
+# rotierten zwei). Mit Sperre wartet die zweite Anfrage, findet den Token danach
+# nur noch als Vorgänger und fällt in die Karenz: genau eine rotiert.
+#
+# Gesperrt wird jede Abfrage, die die drei Tatsachen liefert — die nach dem
+# aktuellen Token ebenso wie die nach dem Vorgänger. Die wartende Anfrage muss
+# die Zeile so sehen, wie sie NACH dem Commit der ersten aussieht.
+#
+# 3. Die Zeit erst NACH der gesperrten Abfrage lesen
+# --------------------------------------------------
+#
+# `seconds_since_rotation` ist „jetzt" minus `rotated_at`. Wer „jetzt" vor der
+# Abfrage liest und dann auf die Sperre wartet, hat einen Zeitpunkt VOR dem
+# `rotated_at` der Anfrage, auf die er gewartet hat. Das Alter ist negativ,
+# `decide_refresh` wertet es als außerhalb der Karenz — und beendet die Sitzung,
+# statt die Karenz zu geben (nachgestellt in 121suite: 200, 401, 401, 401).
+#
+# Beide Zeiten aus derselben Uhr nehmen. In SQL ist `now()` der Beginn der
+# Transaktion, nicht der Augenblick nach dem Warten: dort `clock_timestamp()`.
+#
+# 4. Nach dem Rotieren darf nichts mehr werfen
+# --------------------------------------------
+#
+# Aus dem ersten Vorfall gelernt (finance PR #80): Wenn ein Endpoint den Token
+# in der Datenbank rotiert UND Cookies setzt, darf danach nichts mehr werfen.
+# Eine Ausnahme nach dem Rotieren verwirft das Response-Objekt samt
+# Set-Cookie-Headern — der Server ist weiter, der Browser nicht, und beim
+# nächsten Versuch sieht der alte Token wie Diebstahl aus. Genau das war die
+# eigentliche Ursache der Logouts; das Karenzfenster hat sie nur abgemildert.
+# Reihenfolge deshalb: erst alles bauen, was werfen kann, dann rotieren und
+# Cookies setzen.

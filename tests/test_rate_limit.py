@@ -45,9 +45,27 @@ def test_alle_auth_buckets_sind_belegt():
         "passwort_zuruecksetzen",
         "email_bestaetigen",
         "magic_login",
+        "email_code",
+        "email_code_adresse",
         "sso_start",
         "vertragserklaerung",
+        "fleet_kpi",
+        "einwilligung",
+        "einwilligung_zaehlung",
     }
+
+
+def test_code_raten_ist_je_adresse_strenger_als_je_herkunft():
+    """Sechs Ziffern sind schnell geraten, wenn man die Herkunft wechselt.
+    Die Grenze je Adresse deckelt das — sie muss pro Stunde strenger sein als
+    die je Herkunft, sonst schützt sie nichts."""
+    def je_stunde(name):
+        return LIMITS[name].limit * 3600 / LIMITS[name].fenster_sekunden
+
+    assert je_stunde("email_code_adresse") < je_stunde("email_code")
+    assert je_stunde("email_code_adresse") <= 10, (
+        "Mehr als zehn Versuche je Stunde an EINEM Konto sind Raten, kein Vertippen"
+    )
 
 
 def test_token_raten_ist_so_streng_wie_passwort_zuruecksetzen():
@@ -207,3 +225,80 @@ def test_abgewiesener_versuch_verlaengert_die_sperre_nicht():
     erst = entscheidung(treffer=3, aeltester=JETZT - 10)
     spaeter = entscheidung(treffer=3, aeltester=JETZT - 10, jetzt=JETZT + 5)
     assert spaeter.retry_after == erst.retry_after - 5
+
+
+# ---------------------------------------------------------------------------
+# Die Meldung
+# ---------------------------------------------------------------------------
+
+from rate_limit import (  # noqa: E402
+    MELDUNG_TEXTE,
+    Wartezeit,
+    wartezeit,
+    wartezeit_text,
+)
+
+SPRACHEN = ["de", "en", "fr", "it", "es", "nl", "pl", "sv", "pt", "no", "da"]
+
+
+@pytest.mark.parametrize(
+    ("sekunden", "erwartet"),
+    [
+        (1, Wartezeit(1, "second")),
+        (59, Wartezeit(59, "second")),
+        (60, Wartezeit(1, "minute")),
+        (61, Wartezeit(2, "minute")),
+        (2986, Wartezeit(50, "minute")),  # gemessen: „3600 Sekunden"-Meldung, 10 min später
+        (3600, Wartezeit(60, "minute")),
+    ],
+)
+def test_wartezeit_rundet_auf(sekunden, erwartet):
+    """Wer nach der genannten Zeit zurückkommt, ist nicht mehr gesperrt."""
+    assert wartezeit(sekunden) == erwartet
+    faktor = 60 if erwartet.einheit == "minute" else 1
+    assert erwartet.zahl * faktor >= sekunden
+
+
+def test_wartezeit_null_ist_ein_fehler():
+    with pytest.raises(ValueError):
+        wartezeit(0)
+
+
+def test_die_meldung_steht_in_elf_sprachen_mit_demselben_platzhalter():
+    assert sorted(MELDUNG_TEXTE) == sorted(SPRACHEN)
+    for sprache, text in MELDUNG_TEXTE.items():
+        assert text.count("{dauer}") == 1, sprache
+        assert "{sekunden}" not in text, sprache
+
+
+def test_jede_wartezeit_jedes_fensters_ist_in_jeder_sprache_lesbar():
+    """Kein roher Einheitenname, in keiner Sprache, für jede mögliche Zahl.
+
+    Gegenprobe zum Befund vom 29.09.2026: Babel gibt für ``nl`` + Stunden
+    „2 duration-hour" zurück. Geprüft wird über ALLE Werte bis zum größten
+    Fenster — nicht über drei Stichproben.
+    """
+    babel = pytest.importorskip("babel")
+    assert babel
+    groesstes = max(r.fenster_sekunden for r in LIMITS.values())
+    for sprache in SPRACHEN:
+        gesehen = set()
+        for sekunden in range(1, groesstes + 1):
+            w = wartezeit(sekunden)
+            if (w.zahl, w.einheit) in gesehen:
+                continue
+            gesehen.add((w.zahl, w.einheit))
+            text = wartezeit_text(sekunden, sprache)
+            assert "duration" not in text and str(w.zahl) in text, (sprache, sekunden, text)
+            satz = MELDUNG_TEXTE[sprache].format(dauer=text)
+            assert "{" not in satz
+
+
+def test_die_pluralformen_stimmen():
+    pytest.importorskip("babel")
+    assert wartezeit_text(3600, "de") == "60 Minuten"
+    assert wartezeit_text(60, "de") == "1 Minute"
+    assert wartezeit_text(45, "fr") == "45\u00a0secondes"  # Französisch: geschütztes Leerzeichen
+    assert wartezeit_text(120, "pl") == "2 minuty"
+    assert wartezeit_text(300, "pl") == "5 minut"
+    assert wartezeit_text(60, "no") == "1 minutt"

@@ -9,7 +9,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pytest
+      # Babel nur für die Tests: `rate_limit.wartezeit_text` lädt es erst beim
+      # Aufruf, das Paket selbst bleibt ohne Abhängigkeit. Ohne Babel würden
+      # genau diese Tests übersprungen statt geprüft.
+      - run: pip install pytest babel
       - run: python -m pytest tests/ -q
   paket:
     name: Paket baut und importiert

@@ -60,6 +60,7 @@ Entscheidung. Das Rezept für die drei Redis-Aufrufe steht in ``REDIS_REZEPT``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil
 
 #: Herkunft, wenn die App keine IP ermitteln kann. Ein fester Wert ist besser
 #: als gar keine Begrenzung: dann teilen sich alle unbekannten Aufrufer ein
@@ -118,6 +119,17 @@ LIMITS: dict[str, Regel] = {
     # Anmeldung — also dieselbe Strenge wie das Zurücksetzen. Mail-Clients rufen
     # solche Links vorab ab, deshalb nicht schärfer als 5.
     "magic_login": Regel(limit=5, fenster_sekunden=600),
+    # Bestätigungscode eintippen (sechs Ziffern aus der Mail, im selben Fenster
+    # wie die Registrierung): Ein Treffer ist die volle Anmeldung, aber der
+    # Raum ist klein — eine Million statt 2^256. Deshalb ZWEI Grenzen. Je
+    # Herkunft großzügiger als der Magic-Link, weil ein Mensch sich an sechs
+    # Ziffern vertippt und ein Seminarraum hinter EINER Adresse sitzt.
+    "email_code": Regel(limit=10, fenster_sekunden=600),
+    # Dieselbe Eingabe je ZIEL-ADRESSE, gleich aus welcher Herkunft: Wer die
+    # Herkunft wechselt, rät trotzdem höchstens zehnmal pro Stunde an einem
+    # Konto. Die App übergibt als Herkunft einen Hash der Adresse, nicht die
+    # Adresse selbst (Redis-Schlüssel sind keine Ablage für Personendaten).
+    "email_code_adresse": Regel(limit=10, fenster_sekunden=3600),
     # SSO-Einstieg (OAuth-Redirect, SAML-Request): billig für den Aufrufer, aber
     # nicht gratis für uns — jeder Aufruf legt einen State in Redis an und fragt
     # die Organisation aus der DB. Locker gehalten, weil ein Mensch beim Anmelden
@@ -130,6 +142,18 @@ LIMITS: dict[str, Regel] = {
     # widerrufen UND kündigen). Ein Captcha gibt es bewusst nicht: §312k
     # verlangt eine Schaltfläche, die „unmittelbar und leicht zugänglich" ist.
     "vertragserklaerung": Regel(limit=3, fenster_sekunden=3600),
+    # Lese-Endpunkt fürs Flotten-Dashboard (FLEET_KPI_SPEC §3.2): kein
+    # Auth-Endpunkt, aber ein Schlüssel, an dem man raten könnte. Der Sammler
+    # braucht am Monatsersten rund ein Dutzend Abrufe, das Nachholen stündlich
+    # bis zu sieben — 60 je Stunde lässt beides durch und bremst Raten.
+    "fleet_kpi": Regel(limit=60, fenster_sekunden=3600),
+    # Einwilligungs-Nachweis (FLEET_WERBE_TRACKING_SPEC §3.4): öffentlich, ohne
+    # Anmeldung. Ein Mensch entscheidet einmal und ändert selten; hinter einer
+    # Büro-Adresse sitzen aber viele. Bremst das Fluten der Nachweis-Tabelle.
+    "einwilligung": Regel(limit=60, fenster_sekunden=600),
+    # Banner-Zählung (§7.2): jeder Seitenaufruf mit offenem Banner meldet
+    # „gezeigt“ — deshalb großzügiger. Bremst das Verfälschen der Zustimmungsrate.
+    "einwilligung_zaehlung": Regel(limit=300, fenster_sekunden=600),
 }
 
 
@@ -141,7 +165,7 @@ class Entscheidung:
     #: Wie viele Aufrufe nach diesem noch frei sind. Nie negativ.
     verbleibend: int
     #: Sekunden bis zum nächsten freien Versuch. 0, wenn erlaubt.
-    #: Gehört in den ``Retry-After``-Header UND in die Meldung.
+    #: Gehört in den ``Retry-After``-Header — und über ``wartezeit_text`` in die Meldung.
     retry_after: int
 
 
@@ -217,6 +241,90 @@ def entscheide(
 def _aufrunden(sekunden: float) -> int:
     ganz = int(sekunden)
     return ganz if ganz == sekunden else ganz + 1
+
+
+# ---------------------------------------------------------------------------
+# Die Meldung: wie lange noch?
+# ---------------------------------------------------------------------------
+#
+# Bis zum 29.09.2026 stand in jeder App „Bitte warte 3600 Sekunden". Richtig,
+# aber niemand rechnet das im Kopf um. ``Retry-After`` bleibt in Sekunden (das
+# liest eine Maschine); die Meldung spricht in der Einheit, in der ein Mensch
+# wartet.
+#
+# Nur Sekunden und Minuten, keine Stunden: Das größte Fenster in ``LIMITS`` ist
+# eine Stunde, und „60 Minuten" ist so klar wie „1 Stunde". Stunden hätten einen
+# zweiten Grund gehabt, draußen zu bleiben: Babel (2.18) kennt für Niederländisch
+# die lange Form nicht und gibt „2 duration-hour" zurück — ein roher Bezeichner
+# in der Meldung, ohne Fehler.
+
+#: Der Schlüssel der Meldung — in jeder App derselbe.
+MELDUNG_SCHLUESSEL = "errors.auth.rate_limit.zu_viele_versuche"
+
+#: Der Wortlaut in allen elf Sprachen. ``{dauer}`` kommt aus ``wartezeit_text``.
+#:
+#: Polnisch steht bewusst anders: „Poczekaj {dauer}" verlangte den Akkusativ
+#: („1 minutę"), Babel liefert den Nominativ („1 minuta"). Hinter einem
+#: Doppelpunkt ist der Nominativ richtig.
+MELDUNG_TEXTE: dict[str, str] = {
+    "de": "Zu viele Versuche. Bitte warte {dauer} und probiere es dann erneut.",
+    "en": "Too many attempts. Please wait {dauer} and try again.",
+    "fr": "Trop de tentatives. Attends {dauer}, puis réessaie.",
+    "it": "Troppi tentativi. Attendi {dauer} e riprova.",
+    "es": "Demasiados intentos. Espera {dauer} y vuelve a intentarlo.",
+    "nl": "Te veel pogingen. Wacht {dauer} en probeer het opnieuw.",
+    "pl": "Zbyt wiele prób. Czas oczekiwania: {dauer}. Potem spróbuj ponownie.",
+    "sv": "För många försök. Vänta {dauer} och försök igen.",
+    "pt": "Demasiadas tentativas. Espera {dauer} e tenta novamente.",
+    "no": "For mange forsøk. Vent {dauer}, og prøv igjen.",
+    "da": "For mange forsøg. Vent {dauer}, og prøv igen.",
+}
+
+
+@dataclass(frozen=True)
+class Wartezeit:
+    """Eine Wartezeit, wie ein Mensch sie liest."""
+
+    zahl: int
+    #: CLDR-Einheit ohne Präfix: ``second`` oder ``minute``.
+    einheit: str
+
+
+def wartezeit(sekunden: int) -> Wartezeit:
+    """``retry_after`` → Zahl und Einheit für die Meldung.
+
+    Unter einer Minute in Sekunden, sonst in Minuten — **aufgerundet**: Wer
+    „50 Minuten" liest und nach 50 Minuten zurückkommt, darf nicht wieder
+    gesperrt sein. 2986 Sekunden sind also 50 Minuten, nicht 49.
+    """
+    if sekunden < 1:
+        raise ValueError(f"Wartezeit muss mindestens 1 Sekunde sein, war {sekunden}")
+    if sekunden < 60:
+        return Wartezeit(zahl=sekunden, einheit="second")
+    return Wartezeit(zahl=ceil(sekunden / 60), einheit="minute")
+
+
+def _babel_sprache(sprache: str) -> str:
+    # Babel führt Norwegisch als Bokmål; die Flotte schreibt „no".
+    return "nb" if sprache == "no" else sprache
+
+
+def wartezeit_text(sekunden: int, sprache: str) -> str:
+    """„50 Minuten", „1 minuta", „45 secondes" — mit der Pluralform der Sprache.
+
+    Babel wird erst hier geladen, damit das Modul ohne Installation importierbar
+    bleibt; jede App der Flotte hat Babel. Liefert Babel für eine Sprache nur den
+    rohen Einheitennamen, ist das ein Fehler und wird einer (Regel #7) — sonst
+    stünde „duration-minute" in der Meldung.
+    """
+    from babel.units import format_unit
+
+    w = wartezeit(sekunden)
+    einheit = f"duration-{w.einheit}"
+    text = format_unit(w.zahl, einheit, length="long", locale=_babel_sprache(sprache))
+    if einheit in text:
+        raise ValueError(f"Babel kennt {einheit!r} für {sprache!r} nicht: {text!r}")
+    return text
 
 
 #: Wie die App zählt — flottenweit dasselbe Rezept, damit die Zahlen in

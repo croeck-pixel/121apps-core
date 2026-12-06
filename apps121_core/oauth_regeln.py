@@ -33,6 +33,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -47,6 +48,7 @@ __all__ = [
     "code_erzeugen",
     "code_gueltig",
     "scopes_eingrenzen",
+    "scope_abweichungen",
     "client_metadaten_pruefen",
 ]
 
@@ -243,6 +245,47 @@ def scopes_eingrenzen(
             f"Von {sorted(angefragt)} bleibt nichts übrig — der Zugang wäre leer.",
         )
     return sorted(ergebnis)
+
+
+def scope_abweichungen(
+    *,
+    schluessel: Iterable[str],
+    oauth: Iterable[str],
+    nur_schluessel: Mapping[str, str] | None = None,
+    nur_oauth: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Wo OAuth-Freigabe und API-Schlüssel verschiedene Rechte kennen — leer = gleich.
+
+    Ein Connector (claude.ai) und ein Schlüssel (n8n, Skript) sollen dieselben
+    Tools erreichen können. In paperball.finance kannten Schlüssel seit
+    07.09.2026 ``watchlist:write``, OAuth nur ``("read", "run_simulation")`` —
+    über claude.ai waren 13 Schreib-Tools fünf Wochen lang unerreichbar, ohne
+    dass ein Test rot wurde.
+
+    Eine Abweichung ist erlaubt, wenn sie **benannt und begründet** ist:
+    ``nur_schluessel={"admin": "…"}`` bzw. ``nur_oauth={…}``. Eine leere
+    Begründung zählt nicht; eine Ausnahme für einen Scope, den es auf beiden
+    Seiten gibt (oder auf keiner), ist selbst eine Abweichung — sonst bleibt sie
+    nach dem Angleichen als toter Freibrief stehen.
+    """
+    key = set(schluessel)
+    oa = set(oauth)
+    ausnahmen_key = dict(nur_schluessel or {})
+    ausnahmen_oauth = dict(nur_oauth or {})
+    fehler: list[str] = []
+    for scope in sorted(key - oa):
+        if not (ausnahmen_key.get(scope) or "").strip():
+            fehler.append(f"{scope!r}: API keys can carry it, OAuth grants cannot")
+    for scope in sorted(oa - key):
+        if not (ausnahmen_oauth.get(scope) or "").strip():
+            fehler.append(f"{scope!r}: OAuth grants can carry it, API keys cannot")
+    for scope in sorted(ausnahmen_key):
+        if scope not in key - oa:
+            fehler.append(f"{scope!r}: listed as key-only, but it is not (stale exception)")
+    for scope in sorted(ausnahmen_oauth):
+        if scope not in oa - key:
+            fehler.append(f"{scope!r}: listed as OAuth-only, but it is not (stale exception)")
+    return fehler
 
 
 # ── Dynamic Client Registration (RFC 7591) ─────────────────────────────────
