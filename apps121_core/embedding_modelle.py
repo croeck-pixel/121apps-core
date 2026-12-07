@@ -99,7 +99,7 @@ MODELLE: tuple[EmbeddingModell, ...] = (
         geprueft=True,
         max_eingabe_tokens=8191,
         mehrsprachig=True,
-        hinweis="Der Bestand in support-app liegt in dieser Dimension.",
+        hinweis="Bestehende Vektorbestände der Flotte liegen in dieser Dimension.",
     ),
     EmbeddingModell(
         anbieter="openai",
@@ -125,7 +125,7 @@ MODELLE: tuple[EmbeddingModell, ...] = (
         geprueft=True,
         max_eingabe_tokens=8192,
         mehrsprachig=True,
-        hinweis="Berlin. In paperball-news im Einsatz, dort aber als JSON abgelegt.",
+        hinweis="Berlin. Im Einsatz, die Vektoren dort aber als JSON abgelegt.",
     ),
     EmbeddingModell(
         anbieter="mittwald",
