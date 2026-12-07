@@ -1,8 +1,7 @@
 """Support-Zugriff mit Einwilligung: wann der Plattform-Support ein Konto öffnen darf.
 
-Spec: ``docs/FLEET_SUPPORT_ZUGRIFF_SPEC.md``. Herkunft: paperball-finance PR #604
-(17.09.2026, ``services/support_freigabe.py``) — dort zuerst gebaut, hier als
-Regel ohne Speicher gezogen, damit die übrigen Apps sich gleich *entscheiden*.
+Spec: ``docs/FLEET_SUPPORT_ZUGRIFF_SPEC.md``. Hier steht die Regel ohne
+Speicher, damit alle Apps sich gleich *entscheiden*.
 
 Was hier steht und was nicht
 ----------------------------

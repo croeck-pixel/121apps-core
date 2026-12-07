@@ -6,13 +6,13 @@ ist keine Konfiguration, sondern eine Eigenschaft des Modells: Wer eine Spalte
 muss jeden gespeicherten Vektor neu berechnen. Deshalb darf die Zahl nicht in
 jeder App neu geraten werden.
 
-Der Bestand am 07.08.2026 zeigt, wohin das sonst führt:
+Drei Formen, in denen das sonst schiefgeht:
 
-* ``support-app`` verdrahtet ``text-embedding-3-small`` samt ``Vector(1536)``
-  fest im Code — ein anderer Anbieter ist dort nicht vorgesehen.
-* ``paperball-news`` legt Vektoren als JSON ab statt als ``vector``; damit gibt
-  es keine Dimensionsprüfung und keinen Index.
-* Zwei Modelle im paperball-Katalog stehen ohne Dimension da.
+* Modell und ``Vector(N)`` stehen fest verdrahtet im Code — ein anderer
+  Anbieter ist dann nicht vorgesehen.
+* Vektoren liegen als JSON statt als ``vector``; damit gibt es keine
+  Dimensionsprüfung und keinen Index.
+* Ein Modellkatalog führt Modelle ohne Dimension.
 
 **Was dieser Baustein NICHT tut.** Er ruft keine API auf und lädt kein Modell.
 Er beantwortet genau eine Frage — „wie breit ist der Vektor" — und stellt eine

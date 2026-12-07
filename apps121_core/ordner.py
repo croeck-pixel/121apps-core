@@ -1,17 +1,9 @@
 """Ordner: wie eine App Dinge gruppiert — und was beim Entfernen passiert.
 
-Umsetzung von `docs/FLEET_FOLDERS_SPEC.md`. Der Anlass ist eine Messung vom
-30.08.2026: nutzer-anlegbare Ordner gibt es **viermal in drei Apps**, im
-Fundament gar nicht, und keine zwei Fassungen sind gleich.
-
-    survey_folders        survey-app     workspace, flach, position, mode
-    presentation_folders  survey-app     zweite Kopie IN DERSELBEN APP
-    widget_folders        support-app    Kopf sagt selbst: "1:1 aus survey-app"
-    portfolio_lists       pb-finance/-news  user statt workspace, ohne position
-
-Der Kopf von `widget_folders` nennt die Herkunft ausdrücklich — das Muster
-wurde also bewusst kopiert statt geteilt. Der fünfte Bedarf (Wertpapier-Ordner
-in paperball) war der Anlass, es hierher zu ziehen.
+Umsetzung von `docs/FLEET_FOLDERS_SPEC.md`. Nutzer-anlegbare Ordner braucht
+mehr als eine App, und getrennt gebaute Fassungen gleichen sich nie: Jede
+entscheidet anders, was flach ist, was eine Position hat und was beim Löschen
+passiert. Deshalb stehen die Entscheidungen hier.
 
 **Was hier steht und was nicht.** Hier stehen die Entscheidungen: wie viele
 Ordner ein Objekt haben darf, was ein Entfernen bedeutet, wann überhaupt
@@ -25,15 +17,14 @@ Apps haben verschiedene Mandanten-Modelle (`workspace_id`, `user_id`,
 Die sechs Entscheidungen, die mehr zählen als der Code
 ------------------------------------------------------
 
-1. **Ordner sind flach.** Kein `parent_id`, keine Unterordner. Alle vier
-   bestehenden Fassungen sind flach, und das ist kein Zufall: Verschachtelung
+1. **Ordner sind flach.** Kein `parent_id`, keine Unterordner. Verschachtelung
    verlangt eine Antwort auf "zählt das Kind zum Elternordner?" bei jeder
    Zählung, jeder Auswahl und jedem Löschen. Zusammen mit Mehrfachzuordnung
    (Punkt 2) wird daraus ein Graph, den niemand mehr im Kopf hat. Wer
    Hierarchie braucht, nimmt zwei Ordner und einen längeren Namen.
 
 2. **Mehrfachzuordnung ist eine Entscheidung der App, keine des Objekts.**
-   Vier Apps wollen "ein Ordner je Objekt", paperball will "ein Wertpapier in
+   Manche Objektarten brauchen "ein Ordner je Objekt", andere "ein Objekt in
    mehreren Ordnern". Beides ist richtig — aber die Wahl fällt einmal je
    Objektart, nicht je Objekt. Sonst gibt es innerhalb einer Liste Zeilen, die
    sich beim Entfernen verschieden verhalten, und das kann niemand vorhersehen.
@@ -66,10 +57,9 @@ Die sechs Entscheidungen, die mehr zählen als der Code
    Dasselbe gilt fürs Sortieren — und daraus folgt, dass eine Liste
    verwaltbare und nicht verwaltbare Ordner MISCHT. Die Antwort sagt es je
    Ordner (`darf_verwalten`), eine Reihenfolge enthält nur verwaltbare, und
-   die nicht verwaltbaren stehen fest vorn (siehe `baue_antwort`). Anlass
-   (paperball, 09.10.2026): Die Seite schickte beim Umsortieren alle Ordner,
-   auch den Systemordner; die Route lehnte die ganze Reihenfolge mit 403 ab,
-   und kein Verschieben kam je an.
+   die nicht verwaltbaren stehen fest vorn (siehe `baue_antwort`). Schickt
+   die Oberfläche beim Umsortieren alle Ordner, auch einen Systemordner, lehnt
+   die Route die ganze Reihenfolge mit 403 ab, und kein Verschieben kommt an.
 """
 
 from __future__ import annotations
@@ -82,9 +72,9 @@ from dataclasses import dataclass, field
 # Grenzen
 # ---------------------------------------------------------------------------
 
-#: Längste erlaubte Ordnerbezeichnung. Entspricht dem `String(255)` aller vier
-#: bestehenden Fassungen — kein neuer Wert, damit eine Angleichung bestehender
-#: Daten nie an der Länge scheitert.
+#: Längste erlaubte Ordnerbezeichnung. Entspricht dem üblichen `String(255)` —
+#: kein neuer Wert, damit eine Angleichung bestehender Daten nie an der Länge
+#: scheitert.
 NAME_MAX = 255
 
 #: Abstand zwischen zwei Positionen bei der Neuvergabe. Lücken erlauben es,
@@ -100,12 +90,11 @@ class Zuordnung(enum.Enum):
     """
 
     #: Höchstens ein Ordner je Objekt. Speicherform: Fremdschlüsselspalte am
-    #: Objekt. So arbeiten survey_folders, presentation_folders, widget_folders
-    #: und portfolio_lists.
+    #: Objekt.
     EINDEUTIG = "eindeutig"
 
     #: Beliebig viele Ordner je Objekt. Speicherform: eigene Zuordnungstabelle
-    #: mit einer Zeile je Paar. So arbeiten die Wertpapier-Ordner in paperball.
+    #: mit einer Zeile je Paar.
     MEHRFACH = "mehrfach"
 
 

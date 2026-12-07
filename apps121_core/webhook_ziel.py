@@ -1,6 +1,6 @@
 """Wohin ein ausgehender Webhook gehen darf — und wohin nie.
 
-Umsetzung der Lücke in §6 der Fleet-Spec: Der Kanon beschreibt Signatur,
+Ergänzung zu §6 der Fleet-Spec: Der Kanon beschreibt Signatur,
 Wiederholung und Abschaltung, aber **nicht die Zieladresse**. Und genau die ist
 das gefährliche Stück.
 
@@ -27,8 +27,6 @@ hält ihn nicht auf.
 
 Nutzt nur die Standardbibliothek. Die Endpunkte, die Speicherung und das
 Zustell-Protokoll gehören in die App; diese Regel unterscheidet sich nicht.
-
-Herkunft: paperball.ai PR #70 (16.08.2026).
 """
 
 from __future__ import annotations
@@ -145,9 +143,8 @@ def nicht_erreichbar_von_aussen(adresse) -> bool:
     durch, die eine IPv4-Adresse in sich tragen: `64:ff9b::7f00:1` (NAT64,
     RFC 6052 — der Übersetzer macht daraus `127.0.0.1`) und `::7f00:1`
     (die abgekündigte „IPv4-kompatible" Form). Beide liegen in `::/8`, das
-    Python als reserviert führt, nicht als privat. Aufgefallen am 04.10.2026
-    beim Umzug von 121surveys auf diesen Baustein: Dessen alte Aufzählung
-    blockte beide über `is_reserved`, dieser Baustein ließ sie durch.
+    Python als reserviert führt, nicht als privat — deshalb sperrt der
+    Baustein zusätzlich `is_reserved`.
 
     **IPv4-gemappte Adressen entscheidet die IPv4-Adresse darin.**
     `::ffff:127.0.0.1` ist `127.0.0.1`. Python hat die Eigenschaften

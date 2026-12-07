@@ -5,38 +5,32 @@ NAMEN. Ein Übersetzer — Mensch wie Maschine — sieht in `{count}` aber ein W
 und übersetzt es mit. Der Name passt dann nicht mehr, die Ersetzung greift nie,
 und der Nutzer liest wörtlich „{compte} cours" statt „2.417 cours".
 
-Gemessen am 01.09.2026 auf der Produktion von paperball-finance: **1949
-Übersetzungszeilen in neun Sprachen** waren so kaputt.
+So sieht das aus, in jeder Sprache außer der, in der geprüft wird:
 
     fr {compte}   nl {geteld}   pl {liczba}   pt {contagem}
     es {contar}   no {telling}  da {antal}    it {conteggio}
 
-1843 davon mit umbenanntem Platzhalter, 70 ohne jeden Platzhalter, 36 mit
-abweichender Anzahl.
+Drei Schadensformen: umbenannter Platzhalter, gar kein Platzhalter mehr,
+abweichende Anzahl. Oft fehlt sogar die schließende Klammer (`{Cursussen`,
+`{Fuentes`, `{latencia: {latencia}ms`) — das sind dann **gar keine
+Platzhalter mehr**, sie tauchen in keiner Platzhalter-Statistik auf und
+brauchen einen eigenen Filter über die Klammerbilanz.
 
-Bei einem großen Teil der zweiten Gruppe fehlt sogar die schließende Klammer
-(`{Cursussen`, `{Fuentes`, `{latencia: {latencia}ms`) — nachgemessen: 51 von
-69, insgesamt 64 solcher Zeilen. Die sind **gar keine Platzhalter mehr** und
-tauchen deshalb in keiner Platzhalter-Statistik auf; sie brauchen einen eigenen
-Filter über die Klammerbilanz.
+**Geprüft wird auf der Pivot-Sprache, kaputt sind die anderen.** Der Fehler
+sitzt naturgemäß in den Sprachen, die niemand im Team liest — eine Stichprobe
+auf der Pivot-Sprache beweist bei i18n gar nichts.
 
-**Warum es jahrelang niemand sah:** Deutsch war sauber, und geprüft wird auf
-Deutsch. Der Fehler sitzt naturgemäß in den Sprachen, die niemand im Team
-liest — eine Stichprobe auf der Pivot-Sprache beweist bei i18n gar nichts.
-
-**Auch Englisch war nicht immun**, nur unauffälliger: aus `${favoritesCount}`
-wurde `${favouritesCount}`. Wer „na, EN sieht gut aus" als Beleg nimmt, hat
+**Auch Englisch ist nicht immun**, nur unauffälliger: aus `${favoritesCount}`
+wird `${favouritesCount}`. Wer „na, EN sieht gut aus“ als Beleg nimmt, hat
 dieselbe Mechanik übersehen, nur in britischer Rechtschreibung.
 
-**Die Ursache war eine Zuständigkeitslücke, kein Tippfehler.** Der E-Mail-Pfad
-schützte seine Platzhalter von Anfang an mechanisch (`{x}` → `@@PLACEHOLDER_x@@`
-→ zurück). Der Oberflächen-Pfad hatte stattdessen einen Satz im Prompt stehen:
-„Preserve any placeholders like {count}". **Eine Bitte ist keine Garantie.**
-Der Unterschied zwischen beiden steht in den Zahlen oben.
+**Eine Bitte ist keine Garantie.** Ein Satz im Prompt („Preserve any
+placeholders like {count}“) schützt nichts; nur der mechanische Schutz
+(`{x}` → `@@PLACEHOLDER_x@@` → zurück) tut es — für jeden Pfad, der Texte
+übersetzen lässt, nicht nur für einen.
 
-Deshalb liegt der Schutz hier und nicht in einer App: Beide paperball-Stacks
-haben denselben Übersetzungspfad, und jede App, die je Texte durch DeepL oder
-ein Modell schickt, braucht dieselben vier Zeilen (Regel #24).
+Deshalb liegt der Schutz hier und nicht in einer App: Jede App, die Texte durch
+DeepL oder ein Modell schickt, braucht dieselben vier Zeilen (Regel #24).
 
 Benutzung — der Anbieter sieht den Namen nie, und das Ergebnis wird gegengeprüft:
 

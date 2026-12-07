@@ -2,8 +2,7 @@
 
 Warum das ein Gate braucht: der Fehlerfall ist geräuschlos. Liefert die Funktion
 fälschlich ein Land, sieht die Seite für den Besucher schlicht nach dem falschen
-Markt aus — kein Log, keine Ausnahme, keine Beschwerde. Genau so blieb in
-paperball-news monatelang unbemerkt, dass jeder Besucher als Deutscher galt.
+Markt aus — kein Log, keine Ausnahme, keine Beschwerde.
 """
 import sys
 from pathlib import Path
@@ -25,7 +24,7 @@ class Header(dict):
         return default
 
 
-def test_liest_den_header_unseres_nginx():
+def test_liest_den_header_des_proxys():
     assert country_from_headers(Header({"X-Country-Code": "CH"})) == "CH"
 
 

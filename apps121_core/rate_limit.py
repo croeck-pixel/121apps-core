@@ -1,6 +1,6 @@
 """Wie oft darf dieselbe Herkunft einen Auth-Endpunkt aufrufen?
 
-Flottenweit identische Regel. Beschlossen am 04.09.2026.
+Flottenweit identische Regel.
 
 Warum es die Regel überhaupt braucht
 ------------------------------------
@@ -17,11 +17,10 @@ Angriffe brauchen keinerlei Zugangsdaten:
   Das ist der teuerste der drei: eine verbrannte Absender-Reputation trifft
   jede Mail der App, nicht nur die missbrauchte.
 
-Vier Apps hatten dafür vier verschiedene Antworten, keine davon vollständig:
-zweimal ``slowapi`` mit ``memory://`` (Zähler weg bei jedem Neustart, nicht
-über Replicas geteilt), einmal ``slowapi`` mit Redis aber ohne Übersetzung,
-einmal ein handgeschriebenes Fenster. Kopie Nummer fünf wäre die falsche
-Antwort gewesen.
+Eine vollständige Antwort braucht alles zugleich: einen Zähler, der Neustarts
+überlebt und über Replicas geteilt ist (also nicht ``memory://``), Grenzen je
+Endpunkt, ein gleitendes Fenster und eine übersetzte Meldung. Eine Kopie je
+App wäre die falsche Antwort: Sie erbt Fehler, aber keine Korrekturen.
 
 Die Regel
 ---------
@@ -247,10 +246,9 @@ def _aufrunden(sekunden: float) -> int:
 # Die Meldung: wie lange noch?
 # ---------------------------------------------------------------------------
 #
-# Bis zum 29.09.2026 stand in jeder App „Bitte warte 3600 Sekunden". Richtig,
-# aber niemand rechnet das im Kopf um. ``Retry-After`` bleibt in Sekunden (das
-# liest eine Maschine); die Meldung spricht in der Einheit, in der ein Mensch
-# wartet.
+# „Bitte warte 3600 Sekunden“ ist richtig, aber niemand rechnet das im Kopf
+# um. ``Retry-After`` bleibt in Sekunden (das liest eine Maschine); die Meldung
+# spricht in der Einheit, in der ein Mensch wartet.
 #
 # Nur Sekunden und Minuten, keine Stunden: Das größte Fenster in ``LIMITS`` ist
 # eine Stunde, und „60 Minuten" ist so klar wie „1 Stunde". Stunden hätten einen

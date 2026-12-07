@@ -280,7 +280,7 @@ def test_zu_viele_adressen_werden_abgewiesen():
         )
 
 
-# ── Gleichstand Schlüssel ↔ OAuth (Koordinator-Befund 15.10.2026) ──────────
+# ── Gleichstand Schlüssel ↔ OAuth (Fleet-Spec §2.3) ──────────────────────
 
 import types  # noqa: E402
 
@@ -293,15 +293,16 @@ def test_gleiche_mengen_sind_gleich():
     assert oauth_regeln.scope_abweichungen(schluessel=["read", "write", "delete"], oauth=("delete", "read", "write")) == []
 
 
-def test_finance_vom_15_10_faellt_auf():
-    """Schlüssel kannten watchlist:write, OAuth nicht — 13 Tools über claude.ai unerreichbar."""
+def test_schluessel_mit_mehr_scopes_faellt_auf():
+    """Schlüssel kennen einen Schreib-Scope, OAuth nicht — die Tools dahinter
+    wären über einen Connector unerreichbar."""
     fehler = oauth_regeln.scope_abweichungen(
-        schluessel={"read", "run_simulation", "watchlist:write"}, oauth=("read", "run_simulation")
+        schluessel={"read", "run_report", "items:write"}, oauth=("read", "run_report")
     )
-    assert len(fehler) == 1 and "watchlist:write" in fehler[0]
+    assert len(fehler) == 1 and "items:write" in fehler[0]
 
 
-def test_news_umgekehrt_faellt_auf():
+def test_oauth_mit_mehr_scopes_faellt_auf():
     fehler = oauth_regeln.scope_abweichungen(schluessel={"read"}, oauth=("read", "write"))
     assert len(fehler) == 1 and "'write'" in fehler[0]
 
@@ -337,8 +338,8 @@ def test_veraltete_ausnahme_faellt_auf():
 @pytest.mark.parametrize(
     ("fundstelle", "ersatz", "fall"),
     [
-        ("for scope in sorted(key - oa):", "for scope in []:", "finance"),
-        ("for scope in sorted(oa - key):", "for scope in []:", "news"),
+        ("for scope in sorted(key - oa):", "for scope in []:", "schluessel_mehr"),
+        ("for scope in sorted(oa - key):", "for scope in []:", "oauth_mehr"),
         ('if not (ausnahmen_key.get(scope) or "").strip():', "if scope not in ausnahmen_key:", "ohne_grund"),
         ("if scope not in key - oa:", "if False:", "veraltet"),
     ],
@@ -353,8 +354,8 @@ def test_gegenprobe_jede_teilregel(fundstelle, ersatz, fall):
     finally:
         sys.modules.pop(modul.__name__, None)
     pruefungen = {
-        "finance": lambda m: m.scope_abweichungen(schluessel={"read", "x:write"}, oauth={"read"}),
-        "news": lambda m: m.scope_abweichungen(schluessel={"read"}, oauth={"read", "write"}),
+        "schluessel_mehr": lambda m: m.scope_abweichungen(schluessel={"read", "x:write"}, oauth={"read"}),
+        "oauth_mehr": lambda m: m.scope_abweichungen(schluessel={"read"}, oauth={"read", "write"}),
         "ohne_grund": lambda m: m.scope_abweichungen(schluessel={"read", "admin"}, oauth={"read"}, nur_schluessel={"admin": ""}),
         "veraltet": lambda m: m.scope_abweichungen(schluessel={"read"}, oauth={"read"}, nur_schluessel={"admin": "x"}),
     }

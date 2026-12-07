@@ -1,8 +1,7 @@
 """Text in überlappende Abschnitte schneiden — die eine Fassung für die Flotte.
 
-Herkunft: ``support-app/backend/app/services/document_chunker.py``. Hierher
-gezogen, weil jede App mit Suche über eigene Dokumente denselben Schnitt
-braucht und drei Fassungen davon drei verschiedene Trefferqualitäten bedeuten.
+Jede App mit Suche über eigene Dokumente braucht denselben Schnitt; drei
+Fassungen davon bedeuten drei verschiedene Trefferqualitäten.
 
 **Das Verfahren.** Zuerst an Absätzen trennen — dort liegen die inhaltlichen
 Grenzen ohnehin. Dann benachbarte Absätze zu Abschnitten von etwa
@@ -95,11 +94,11 @@ _OEFFNER = "\"'«»„“”‚‘’([{"
 def _beginnt_satz(text: str) -> bool:
     """Ob ``text`` wie ein neuer Satz aussieht.
 
-    **Warum keine Zeichenklasse.** Die Vorlage prüfte ``[A-ZÄÖÜ]`` — das trägt
+    **Warum keine Zeichenklasse.** Eine Klasse wie ``[A-ZÄÖÜ]`` trägt
     für Deutsch und Englisch und lässt die neun übrigen Flottensprachen fallen:
     Ein polnischer Satz, der mit „Łącznie" beginnt, ein dänischer mit „Året",
-    ein französischer mit „État" wurde nicht als Satzanfang erkannt. Der lange
-    Absatz blieb dann ungeteilt und wurde am Ende hart am Tokenfenster
+    ein französischer mit „État" würde nicht als Satzanfang erkannt. Der lange
+    Absatz bliebe dann ungeteilt und würde am Ende hart am Tokenfenster
     abgeschnitten — mitten im Wort. ``str.isupper()`` kennt das ganze Alphabet.
 
     Ziffern gelten nicht als Satzanfang: „z. B. 5 Stück" würde sonst getrennt.

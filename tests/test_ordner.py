@@ -1,7 +1,7 @@
 """Selbsttest für den Ordner-Kanon.
 
 Warum das ein Gate braucht: Ordner sehen aus wie eine triviale Sache, und
-genau deshalb wurden sie viermal neu gebaut. Die Fehler dieser Klasse sind
+genau deshalb baut man sie leicht mehrfach neu. Die Fehler dieser Klasse sind
 nicht laut, sondern zermürbend — ein Dialog, der immer fragt, wird
 weggeklickt; ein Ordner, dessen Löschen den Inhalt mitnimmt, kostet Daten;
 zwei Ordner, die sich nur in der Groß-/Kleinschreibung unterscheiden, sind in

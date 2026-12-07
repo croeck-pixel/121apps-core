@@ -421,7 +421,7 @@ def _bis(**felder) -> datetime:
 
 def test_testguthaben_frist_vorgabe_90_tage_einschliesslich() -> None:
     bis = _bis()
-    assert bis == datetime(2027, 1, 12, 0, 0, tzinfo=ez.BERLIN)  # letzter Tag 11.01.2027 = Tag 90
+    assert bis == datetime(2027, 1, 12, 0, 0, tzinfo=ez.BERLIN)  # letzter Tag 2027-01-11 = Tag 90
     assert (bis.date() - HEUTE).days == ez.TESTGUTHABEN_TAGE_VORGABE
 
 

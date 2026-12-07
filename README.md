@@ -18,12 +18,11 @@ beantwortet werden müssen — ob ein Gutscheincode gilt, wie eine Provision
 gerechnet wird, wie ein API-Schlüssel aussieht, welches Land zu einer
 IP gehört.
 
-Verteilt wurden sie ursprünglich als Kopie. Eine Messung im Juli 2026 hat
-gezeigt, wohin das führt: derselbe Locale-Resolver lag in fünf Anwendungen,
-und kein einziges Paar war identisch. Wo Geld an der Logik hängt — Rabatt,
-Beteiligung, Auszahlung — ist das keine Option: eine Anwendung, die eine
-halbe Korrektur mitnimmt, rechnet ab da anders ab als die anderen, und
-niemand sieht es.
+Als Kopie verteilt, laufen solche Regeln auseinander: derselbe Baustein liegt
+bald in mehreren Fassungen vor, und kein Paar ist mehr identisch. Wo Geld an
+der Logik hängt — Rabatt, Beteiligung, Auszahlung — ist das keine Option: eine
+Anwendung, die eine halbe Korrektur mitnimmt, rechnet ab da anders ab als die
+anderen, und niemand sieht es.
 
 ## Der Zuschnitt
 

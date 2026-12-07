@@ -1,23 +1,13 @@
 """Wann ein bezahlter Plan freischaltet — die Regeln als Code.
 
-Anlass (14.10.2026): In 121vendors setzten Registrierung, Social-Registrierung
-und der bloße Checkout-Start das Feld, das die Freischaltung liest, sofort auf
-die gewählte bezahlte Stufe. Wer sich mit Einzel/Team/Mandant anmeldete, bekam
-deren Funktionen ohne Zahlung. Die Closed Beta verdeckte das nur, solange nicht
-verkauft wird. Die Prüfung der übrigen Apps fand denselben Fehler nicht, aber
-seine Verwandten: Webhooks, die den Plan auch bei unbezahltem Abo heben, ein
-`checkout.session.completed`, das `payment_status` nicht ansieht, und eine
-Social-Anmeldung ohne Plan (NULL = unbegrenzte Limits). Und 121vendors
-forderte nach einer Kündigung zur Zahlung der alten Stufe auf.
-
 Die Apps speichern Plan und Abo unterschiedlich. Gleich *entscheiden* sollen
-sie trotzdem:
+sie trotzdem, und zwar so, dass keine bezahlte Stufe ohne Zahlung wirkt:
 
-1. **Wirksam ist, was bezahlt ist.** Bei der Anmeldung ist der wirksame Plan
-   immer ``KOSTENLOSER_PLAN`` — auch ohne Stufenwahl, nie NULL (NULL heißt in
-   den Entitlement-Resolvern der Flotte „kein Grant" = unbegrenzte Limits).
-   Eine gewählte bezahlte Stufe wird vorgemerkt (offenes Abo oder
-   ``pending_plan``), schaltet aber nichts frei.
+1. **Wirksam ist, was bezahlt ist.** Bei jeder Anmeldung, auch per
+   Social-Login, ist der wirksame Plan immer ``KOSTENLOSER_PLAN`` — auch ohne
+   Stufenwahl, nie NULL (NULL heißt in den Entitlement-Resolvern der Flotte
+   „kein Grant" = unbegrenzte Limits). Eine gewählte bezahlte Stufe wird
+   vorgemerkt (offenes Abo oder ``pending_plan``), schaltet aber nichts frei.
 
 2. **Nur der Webhook hebt den Plan**, und nur wenn bezahlt ist:
    ``checkout.session.completed`` mit ``checkout_bezahlt(payment_status)``,

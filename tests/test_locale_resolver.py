@@ -2,8 +2,7 @@
 
 Warum das ein Gate braucht: Der Fehlerfall ist geräuschlos. Wer die falsche
 Sprache bekommt, sieht eine Seite, die für ihn schlicht fremdsprachig ist —
-kein Log, keine Ausnahme, oft nicht einmal eine Beschwerde. Fünf Apps hatten
-fünf verschiedene Fassungen dieser Kette, und niemandem ist es aufgefallen.
+kein Log, keine Ausnahme, oft nicht einmal eine Beschwerde.
 """
 import sys
 from pathlib import Path
@@ -230,9 +229,9 @@ def test_die_zuordnungen_widersprechen_sich_nicht():
 
 
 # ── Die Adresse als erste Stufe ─────────────────────────────────────────────
-# Gemessen am 18.09.2026 auf paperball.finance: `/fr/francais/login` war
-# franzoesisch, die Meldung darunter deutsch. Das Cookie stand noch auf `de` —
-# und war damals die erste Stufe. Jetzt steht die Adresse davor.
+# Der Fall: `/fr/francais/login` ist franzoesisch, das Cookie steht noch auf
+# `de` aus einem früheren Besuch. Stünde das Cookie vorn, käme die Meldung
+# darunter deutsch. Deshalb steht die Adresse davor.
 
 
 def test_der_kopf_heisst_ueberall_gleich():
@@ -241,7 +240,7 @@ def test_der_kopf_heisst_ueberall_gleich():
 
 
 def test_die_adresse_schlaegt_das_cookie():
-    """Der gemessene Fall: franzoesische Adresse, deutsches Cookie von vorhin."""
+    """Der Fall: franzoesische Adresse, deutsches Cookie von vorhin."""
     assert (
         bestimme_sprache(
             adresse=Adresse(sprache="fr", land="FR"),

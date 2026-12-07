@@ -10,8 +10,8 @@ Entscheidung zurück.
 
 Das ist keine Bequemlichkeit, sondern die einzige ehrliche Schnittstelle. Die
 Codes-Tabelle hängt an der ``workspaces``-Tabelle der jeweiligen App, und die
-heisst überall anders — survey kennt Mandanten, aufträge kennt Auftragnehmer,
-paperball kennt Organisationen. Ein gemeinsames Speichermodul wäre in jeder App
+heisst überall anders — die eine kennt Mandanten, die nächste Auftragnehmer,
+die dritte Organisationen. Ein gemeinsames Speichermodul wäre in jeder App
 ein bisschen falsch.
 
 Die Entscheidungen dagegen sind überall dieselben, und sie sind die Stelle, an
@@ -278,12 +278,11 @@ def coupon_aus_monaten(interval: str, monate: int) -> tuple[Rabattdauer, int | N
 class Rabattlaufzeit(str, enum.Enum):
     """Wie lange ein Rabatt läuft — gespeichert als ``discount_duration``.
 
-    **„Dauerhaft" ist eine Wahl, nie ein leeres Feld** (§2.2, ergänzt
-    20.10.2026). Bis dahin verbot die Spec einen dauerhaften Rabatt ganz, weil
-    in paperball-finance ein leeres ``discount_months`` „unbegrenzt" meinte, die
-    Umrechnung daran scheiterte und der Kunde still den vollen Preis zahlte.
-    Die Lehre daraus ist „leer heisst nie unbegrenzt", nicht „unbegrenzt gibt
-    es nicht": dauerhaft rabattierte Zugänge sind ein normales Angebot.
+    **„Dauerhaft" ist eine Wahl, nie ein leeres Feld** (§2.2). Ein leeres Feld als
+    „unbegrenzt“ zu lesen, lässt die Umrechnung scheitern, und der Kunde zahlt
+    still den vollen Preis. Deshalb heisst leer nie unbegrenzt — dauerhaft
+    rabattierte Zugänge sind trotzdem ein normales Angebot, nur ausdrücklich
+    gewählt.
     """
 
     MONATE = "months"

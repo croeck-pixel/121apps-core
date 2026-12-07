@@ -1,11 +1,7 @@
 """Refresh-Token-Rotation: was tun, wenn der vorgelegte Token nicht der aktuelle ist?
 
 FLOTTENWEIT IDENTISCH — nicht pro App editieren (Regel #24).
-Quelle: 121apps-foundation/packages/core-py/refresh_rotation.py
-
-Flottenweit identische Entscheidungsregel. Beschlossen am 2026-07-31, nachdem
-dieselbe Fehlklasse in paperball-finance an einem Tag fünf Zwangs-Logouts
-erzeugt hat.
+Quelle: Fundament-Repo, packages/core-py/refresh_rotation.py
 
 Warum nur die ENTSCHEIDUNG und nicht die Speicherung
 ----------------------------------------------------
@@ -15,18 +11,18 @@ für eine oder zwei Anmeldeflächen. Den Stand je App führt `docs/ROLLOUT.md`
 im Fundament („Refresh-Rotation — Karenzfenster je App").
 
 Ein gemeinsames Speicher-Modul müsste all das abbilden und wäre in jeder App
-falsch. Der Fehler saß aber ohnehin nicht in der Speicherung, sondern in der
-Bewertung: jeder nicht-aktuelle Token galt als Diebstahl, und die Reaktion
-darauf war der Widerruf **aller** Sitzungen des Nutzers.
+falsch. Die heikle Stelle ist ohnehin nicht die Speicherung, sondern die
+Bewertung: Wer jeden nicht-aktuellen Token als Diebstahl wertet und darauf
+**alle** Sitzungen des Nutzers widerruft, meldet legitime Nutzer ab.
 
 Dieses Modul besitzt deshalb die Regel, die App besitzt ihre Tabellen. Die App
 ermittelt drei Tatsachen und bekommt eine Entscheidung zurück. Was sie danach
 antwortet und wie sie die drei Tatsachen ermittelt, steht in den Hinweisen am
-Ende dieser Datei — dort lagen die Fehler, die die Regel allein nicht verhindert.
+Ende dieser Datei — dort liegen die Fehler, die die Regel allein nicht verhindert.
 
-Was schiefging (Belege aus Prod)
---------------------------------
-Drei völlig legitime Fälle landeten im Diebstahls-Zweig:
+Drei legitime Fälle
+-------------------
+Drei völlig legitime Fälle landen im Zweig „nicht der aktuelle Token“:
 
 1. Zwei Tabs erneuern gleichzeitig — der zweite kommt mit dem Token an, den der
    erste Sekundenbruchteile vorher abgelöst hat.
@@ -34,12 +30,12 @@ Drei völlig legitime Fälle landeten im Diebstahls-Zweig:
    nie an, der Browser versucht es mit dem alten Token erneut.
 3. Ein altes Cookie einer längst beendeten Sitzung.
 
-Am 28.07.2026 standen in `security_audit_logs` sechs Diebstahls-Alarme, kein
-einziger echt; zwei davon in derselben Sekunde — die Signatur zweier Tabs.
+Zwei „Diebstahls-Alarme“ in derselben Sekunde sind die Signatur zweier Tabs,
+kein Diebstahl.
 
-Nebenbefund: der pauschale Massenwiderruf war zugleich ein Abmelde-Hebel. Wer
-irgendeinen alten, noch nicht abgelaufenen Refresh-Token besaß, konnte den
-Nutzer beliebig oft aus allen Geräten werfen.
+Ein pauschaler Massenwiderruf wäre zudem ein Abmelde-Hebel: Wer irgendeinen
+alten, noch nicht abgelaufenen Refresh-Token besitzt, könnte den Nutzer
+beliebig oft aus allen Geräten werfen.
 
 Die Regel
 ---------
@@ -131,7 +127,7 @@ def decide_refresh(
 
 
 # ---------------------------------------------------------------------------
-# Hinweise für Implementierende — vier Denkfallen, alle real aufgetreten
+# Hinweise für Implementierende — vier Denkfallen
 # ---------------------------------------------------------------------------
 #
 # 1. Bei ACCEPT_WITHIN_GRACE gibt es NUR einen neuen Access-Token
@@ -152,13 +148,11 @@ def decide_refresh(
 #
 # * Ein frisch erzeugter Token, dessen Kennung nirgends gespeichert ist: beim
 #   nächsten Erneuern ist er unbekannt (REJECT_ONLY), die Person ist abgemeldet
-#   und die Sitzung bleibt als aktive Zeile liegen. So in 121suite — drei
-#   Sitzungen in drei Tagen, behoben am 28.11.2026 (marketing-app#732).
-# * Der MITGESCHICKTE Token, „unverändert zurückgegeben". So stand es bis zum
-#   28.11.2026 in diesem Hinweis, und so hatten es fünf Apps gebaut. Dieser
-#   Token ist nur noch der Vorgänger und gilt bis zum Ende der Karenz. Das
-#   nächste Erneuern kommt aber erst, wenn der Access-Token abgelaufen ist,
-#   also lange danach: REVOKE_THIS_SESSION, die Sitzung ist beendet.
+#   und die Sitzung bleibt als aktive Zeile liegen.
+# * Der MITGESCHICKTE Token, „unverändert zurückgegeben“. Dieser Token ist nur
+#   noch der Vorgänger und gilt bis zum Ende der Karenz. Das nächste Erneuern
+#   kommt aber erst, wenn der Access-Token abgelaufen ist, also lange danach:
+#   REVOKE_THIS_SESSION, die Sitzung ist beendet.
 #
 # Dasselbe gilt für Clients, die Tokens im Antwortkörper bekommen: die
 # Karenz-Antwort enthält keinen Refresh-Token, und der Client lässt seinen
@@ -182,8 +176,7 @@ def decide_refresh(
 # Rotation. Ohne Sperre lesen zwei gleichzeitige Anfragen denselben Token beide
 # als den aktuellen und rotieren beide. Die zweite Rotation überschreibt die
 # erste, deren Token damit weder aktuell noch Vorgänger ist — Falle 1 auf
-# anderem Weg (nachgestellt in 121suite: von vier gleichzeitigen Anfragen
-# rotierten zwei). Mit Sperre wartet die zweite Anfrage, findet den Token danach
+# anderem Weg. Mit Sperre wartet die zweite Anfrage, findet den Token danach
 # nur noch als Vorgänger und fällt in die Karenz: genau eine rotiert.
 #
 # Gesperrt wird jede Abfrage, die die drei Tatsachen liefert — die nach dem
@@ -197,7 +190,8 @@ def decide_refresh(
 # Abfrage liest und dann auf die Sperre wartet, hat einen Zeitpunkt VOR dem
 # `rotated_at` der Anfrage, auf die er gewartet hat. Das Alter ist negativ,
 # `decide_refresh` wertet es als außerhalb der Karenz — und beendet die Sitzung,
-# statt die Karenz zu geben (nachgestellt in 121suite: 200, 401, 401, 401).
+# statt die Karenz zu geben. Bei vier gleichzeitigen Anfragen sieht das so
+# aus: 200, 401, 401, 401.
 #
 # Beide Zeiten aus derselben Uhr nehmen. In SQL ist `now()` der Beginn der
 # Transaktion, nicht der Augenblick nach dem Warten: dort `clock_timestamp()`.
@@ -205,11 +199,10 @@ def decide_refresh(
 # 4. Nach dem Rotieren darf nichts mehr werfen
 # --------------------------------------------
 #
-# Aus dem ersten Vorfall gelernt (finance PR #80): Wenn ein Endpoint den Token
-# in der Datenbank rotiert UND Cookies setzt, darf danach nichts mehr werfen.
-# Eine Ausnahme nach dem Rotieren verwirft das Response-Objekt samt
-# Set-Cookie-Headern — der Server ist weiter, der Browser nicht, und beim
-# nächsten Versuch sieht der alte Token wie Diebstahl aus. Genau das war die
-# eigentliche Ursache der Logouts; das Karenzfenster hat sie nur abgemildert.
+# Wenn ein Endpoint den Token in der Datenbank rotiert UND Cookies setzt, darf
+# danach nichts mehr werfen. Eine Ausnahme nach dem Rotieren verwirft das
+# Response-Objekt samt Set-Cookie-Headern — der Server ist weiter, der Browser
+# nicht, und beim nächsten Versuch sieht der alte Token wie Diebstahl aus. Das
+# Karenzfenster mildert diese Falle nur ab, es behebt sie nicht.
 # Reihenfolge deshalb: erst alles bauen, was werfen kann, dann rotieren und
 # Cookies setzen.

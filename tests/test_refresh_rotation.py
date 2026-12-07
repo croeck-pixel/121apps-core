@@ -6,8 +6,8 @@ zeigen Token-Diebstahl, und niemand kommt auf die Idee, dass zwei Tabs genügen.
 Wer die Regel später „vereinfacht", merkt es erst an den Beschwerden.
 
 Der zweite Teil prüft die Hinweise am Ende des Bausteins an einem Modell: was
-die App um die Regel herum baut. Dort lag der Fehler vom 28.11.2026 — die Regel
-entschied richtig, und die Antwort darauf meldete trotzdem ab.
+die App um die Regel herum baut. Dort liegen die Fehler, bei denen die Regel
+richtig entscheidet und die Antwort darauf trotzdem abmeldet.
 """
 import sys
 from dataclasses import dataclass, replace
@@ -41,7 +41,7 @@ def test_aktuell_gewinnt_gegen_vorgaenger():
 
 @pytest.mark.parametrize("alter", [0, 1, 30, DEFAULT_GRACE_SECONDS])
 def test_vorgaenger_innerhalb_der_karenz_wird_akzeptiert(alter):
-    """Der Fall aus dem echten Vorfall: zwei Tabs, zweiter kommt Sekunden später."""
+    """Zwei Tabs, der zweite kommt Sekunden später."""
     e = decide_refresh(matches_current=False, matches_previous=True, seconds_since_rotation=alter)
     assert e.decision is RefreshDecision.ACCEPT_WITHIN_GRACE
     assert e.is_ok
@@ -57,7 +57,7 @@ def test_vorgaenger_nach_der_karenz_widerruft_nur_diese_sitzung(alter):
 
 
 def test_unbekannter_token_fasst_nichts_an():
-    """Der Kern des Vorfalls: hier wurden früher ALLE Sitzungen widerrufen."""
+    """Der Kern der Regel: kein Massenwiderruf, nicht einmal diese Sitzung."""
     e = decide_refresh(matches_current=False, matches_previous=False)
     assert e.decision is RefreshDecision.REJECT_ONLY
     assert e.audit_code == "refresh_token_unknown"
@@ -77,7 +77,7 @@ def test_negatives_alter_gilt_nicht_als_karenz():
 
 
 def test_app_ohne_vorgaenger_speicher_bekommt_trotzdem_keinen_massenwiderruf():
-    """survey/support/aufträge führen nur einen aktuellen Wert. Sie übergeben
+    """Apps, die nur einen aktuellen Wert führen, übergeben
     matches_previous=False — dann gibt es keine Karenz, aber eben auch keine
     Entscheidung, die andere Geräte betrifft."""
     e = decide_refresh(matches_current=False, matches_previous=False)
@@ -218,7 +218,7 @@ def test_karenz_antwort_ohne_refresh_token_haelt_die_anmeldung():
 
 
 def test_frischer_token_in_der_karenz_antwort_meldet_ab():
-    """Hinweis 1, der Fehler aus 121suite (marketing-app#732)."""
+    """Hinweis 1: ein frisch erzeugter Token in der Karenz-Antwort."""
     sitzung, cookie = _zwei_tabs_ein_cookie_speicher("frischer_token")
     assert cookie not in (sitzung.zeile.aktuell, sitzung.zeile.vorgaenger)
 
@@ -228,7 +228,7 @@ def test_frischer_token_in_der_karenz_antwort_meldet_ab():
 
 
 def test_mitgeschickter_token_in_der_karenz_antwort_beendet_die_sitzung():
-    """Hinweis 1, die Anweisung, die bis 28.11.2026 im Baustein stand."""
+    """Hinweis 1: der mitgeschickte Token, „unverändert zurückgegeben“."""
     sitzung, cookie = _zwei_tabs_ein_cookie_speicher("mitgeschickter_token")
     assert cookie == "T0", "der alte Token hat den rotierten überschrieben"
 

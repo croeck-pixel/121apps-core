@@ -1,12 +1,11 @@
 """Einladung mit kostenlosem Zugang — und das Ende eines Tarifs von Hand.
 
-Anlass (14.10.2026): Friends & Family sollen jedes Werkzeug der Flotte
-kostenlos nutzen. Die Verwaltung lädt eine Person ein und legt dabei fest,
-mit welchem Tarif (Frei oder ein bezahlter), optional bis zu welchem Tag und
-bei einem Account-Tarif mit welchem Account. Zuerst gebaut in
-paperball-finance (PR #970, ``services/einladung_zugang.py``); hier stehen die
-Regeln ohne Speicher, damit jede App sich gleich *entscheidet* — dasselbe
-Prinzip wie :mod:`plan_freigabe` und :mod:`vertragsende`.
+Friends & Family sollen jedes Werkzeug der Flotte kostenlos nutzen können. Die
+Verwaltung lädt eine Person ein und legt dabei fest, mit welchem Tarif (Frei
+oder ein bezahlter), optional bis zu welchem Tag und bei einem Account-Tarif
+mit welchem Account. Hier stehen die Regeln ohne Speicher, damit jede App sich
+gleich *entscheidet* — dasselbe Prinzip wie :mod:`plan_freigabe` und
+:mod:`vertragsende`.
 
 Was hier steht und was nicht
 ----------------------------
@@ -21,9 +20,9 @@ Anlegen des Accounts und der Mailversand — das besitzt die App.
 Die Entscheidungen, die mehr zählen als der Code
 ------------------------------------------------
 1. **Die Einladung trägt den Zugang, nicht ein zweiter Handgriff danach.**
-   Vorher: einladen, warten, auf der Nutzerseite den Tarif setzen — und
-   dazwischen lief das Konto auf dem kostenlosen Tarif. Jetzt gilt der Tarif
-   ab der ersten Sekunde nach dem Annehmen.
+   Einladen, warten und erst dann auf der Nutzerseite den Tarif setzen ließe
+   das Konto dazwischen auf dem kostenlosen Tarif laufen. So gilt der Tarif ab
+   der ersten Sekunde nach dem Annehmen.
 2. **Ein Tarif aus der Einladung ist ein Tarif von Hand** (``plan_source =
    'manual'``, Fleet-Admin-Spec §6.3) — dieselbe Form wie die Zuweisung auf
    der Nutzer- oder Account-Seite. Kein Stripe-Webhook fasst ihn an
@@ -63,8 +62,8 @@ Die Entscheidungen, die mehr zählen als der Code
 9. **Fehler sind Codes** (Regel #23). Den Satz baut die App:
    ``errors.admin.invitation.zugang.<code>``.
 
-Rabatt und KI (Entscheidungen vom 20.10.2026)
----------------------------------------------
+Rabatt und KI
+-------------
 10. **Ein Feld „Rabatt“, zwei Wege.** 100 % (oder keine Angabe) ist das
     Geschenk von oben: Tarif von Hand, kein Stripe, keine Zahlungsdaten.
     1–99 % ist ein **Einmal-Gutschein** für diese Einladung
@@ -97,8 +96,8 @@ Rabatt und KI (Entscheidungen vom 20.10.2026)
     Angaben ab (:attr:`Fehler.KI_NICHT_WAEHLBAR`), statt sie still zu
     verwerfen.
 
-Was nach dem Rabatt passiert (Entscheidungen vom 21.10.2026)
------------------------------------------------------------
+Was nach dem Rabatt passiert
+----------------------------
 16. **Die Laufzeit gilt für jeden Rabatt, auch für 100 %** — in Monaten
     (``months``) oder dauerhaft (``forever``), wie bei jedem Code. Beim
     Geschenk rechnet :func:`zuweisung` den letzten Tag beim Annehmen aus
@@ -131,11 +130,11 @@ Was nach dem Rabatt passiert (Entscheidungen vom 21.10.2026)
       mit Zahlungsmethode die Ankündigung des Preises, ohne die Bitte, eine
       zu hinterlegen. Die Person kann das Weiterlaufen bis zum Ende abwählen.
 
-18. **Privatkunden zahlen danach monatlich** (Entscheidung 21.10.2026,
-    § 309 Nr. 9 BGB): eine App für Verbraucher übergibt
-    ``nur_intervall="monthly"`` (bzw. ihren Namen dafür) an :func:`zuweisung`;
-    läuft der Tarif nach einem befristeten Rabatt bezahlt weiter, trägt der
-    Einmal-Code dann nur dieses Intervall. B2B-Apps übergeben nichts.
+18. **Privatkunden zahlen danach monatlich** (§ 309 Nr. 9 BGB): eine App
+    für Verbraucher übergibt ``nur_intervall="monthly"`` (bzw. ihren Namen
+    dafür) an :func:`zuweisung`; läuft der Tarif nach einem befristeten Rabatt
+    bezahlt weiter, trägt der Einmal-Code dann nur dieses Intervall. B2B-Apps
+    übergeben nichts.
 
 Nur stdlib. Kein SQLAlchemy, kein FastAPI, keine App-Importe.
 """
@@ -633,8 +632,8 @@ def zuweisung(
 def geschenk_letzter_tag(angenommen_am: date, monate: int) -> date:
     """Letzter Tag eines Geschenks über ``monate`` Monate, einschließlich (Entscheidung 16).
 
-    Angenommen am 21.10.2026, 24 Monate → letzter Tag 20.10.2028; ab dem
-    21.10.2028 gilt der Starttarif (bzw. das Abo). Der 31. plus ein Monat ist
+    Angenommen am 2026-10-21, 24 Monate → letzter Tag 2028-10-20; ab dem
+    2028-10-21 gilt der Starttarif (bzw. das Abo). Der 31. plus ein Monat ist
     der letzte Tag des Folgemonats — wie Stripe die Verlängerung legt.
     """
     if monate < 1:
@@ -744,7 +743,7 @@ def nach_ende(*, kostenloser_tarif: Optional[str]) -> NachEnde:
 
     ``kostenloser_tarif`` ist der Code, den auch eine frische Registrierung
     bekommt (``plan_freigabe.KOSTENLOSER_PLAN`` bzw. der der App). ``None``
-    nur, wo die App „kein Tarif“ wirklich so speichert (paperball-finance am
-    Account: ohne Tarif = kein Account-Grant).
+    nur, wo die App „kein Tarif“ wirklich so speichert (etwa am
+    Account, wenn dort ohne Tarif kein Account-Grant gilt).
     """
     return NachEnde(plan_code=kostenloser_tarif)

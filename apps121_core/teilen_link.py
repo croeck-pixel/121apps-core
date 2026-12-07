@@ -235,7 +235,7 @@ def verbleibend(laeuft_ab_am: datetime | None, jetzt: datetime) -> timedelta:
 
 
 # ---------------------------------------------------------------------------
-# Bindung an eine Mail-Adresse (Spec-Regel 7, beschlossen 20.10.2026)
+# Bindung an eine Mail-Adresse (Spec-Regel 7)
 # ---------------------------------------------------------------------------
 #
 # Ein Link lässt sich weiterleiten. Wer einer bestimmten Person — und nur ihr —

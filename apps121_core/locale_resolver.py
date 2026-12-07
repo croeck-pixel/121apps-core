@@ -32,20 +32,18 @@ Kontos.
 lassen.** Das ist die zweite Hälfte derselben Zusage: Wenn das Cookie die
 kanonische Auskunft ist, dann ist eine Adresse wie `/fr/francais/...`, der kein
 Cookie folgt, eine zweite, widersprechende Auskunft. Die Seite spricht dann die
-eine Sprache und die Meldung des Backends darunter die andere. Am 18.09.2026
-auf paperball.finance gemessen: „La connexion a échoué : Ungültige
-Anmeldedaten" — das Frontend schrieb das Cookie nur, wenn die Adresse den
-Zustand änderte, und beim ersten Laden stand die Sprache dort schon aus dem
-Pfad. Der Fehler ist geräuschlos: kein Log, keine Ausnahme, HTTP 200. Der
-Wächter dazu liegt in `packages/locale-cookie/`.
+eine Sprache und die Meldung des Backends darunter die andere — etwa „La
+connexion a échoué : Ungültige Anmeldedaten“. Das passiert, wenn das Frontend
+das Cookie nur schreibt, sobald die Adresse den Zustand ändert: Beim ersten
+Laden steht die Sprache dort schon aus dem Pfad. Der Fehler ist geräuschlos:
+kein Log, keine Ausnahme, HTTP 200. Der Wächter dazu liegt in
+`packages/locale-cookie/`.
 
-**Warum das hierher gehört.** Die Messung vom 28.07.2026
-(`docs/INVENTORY.md`) fand `locale_resolver.py` in fünf Apps — **kein
-einziges identisches Paar**, obwohl der Docstring überall derselbe war. Fünf
-Fassungen einer Entscheidungsregel heißt: fünf Antworten auf die Frage,
-welche Sprache jemand sieht. Kanonisch war `marketing-app`; diese Fassung
-stammt von dort und ist von den App-Importen befreit, damit sie ohne
-Installation in jedem Backend liegt.
+**Warum das hierher gehört.** Kopien einer Entscheidungsregel driften
+auseinander, auch wenn ihr Docstring überall derselbe bleibt. Jede Fassung
+gibt eine eigene Antwort auf die Frage, welche Sprache jemand sieht. Diese
+Fassung kommt ohne App-Importe aus, damit sie ohne Installation in jedem
+Backend liegen kann.
 
 **Kein Rückfall, der etwas verdeckt.** Jede Stufe der Kette ist ein echtes
 Signal, kein Notnagel für einen Fehler weiter oben. Der Standard am Ende ist
@@ -97,10 +95,10 @@ LAND_STANDARDSPRACHE: dict[str, str] = {
 
 #: Sprache → Heimatland, wenn kein Länder-Signal vorliegt.
 #:
-#: Ohne diese Zuordnung rät man alphabetisch — und genau das ist am
-#: 31.07.2026 in 121assist passiert: Deutsch landete auf `/at/deutsch`,
-#: Französisch auf `/be/francais`, Italienisch auf `/ch/italiano`, Englisch
-#: auf `/ca/english`. Formal gültige Kombinationen, alle falsch.
+#: Ohne diese Zuordnung rät man alphabetisch: Deutsch landet dann auf
+#: `/at/deutsch`, Französisch auf `/be/francais`, Italienisch auf
+#: `/ch/italiano`, Englisch auf `/ca/english`. Formal gültige Kombinationen,
+#: alle falsch.
 SPRACHE_HEIMATLAND: dict[str, str] = {
     "de": "DE",
     "en": "GB",

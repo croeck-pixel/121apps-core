@@ -2,8 +2,7 @@
 
 Warum das ein Gate braucht: der Fehlerfall ist geräuschlos und sitzt in den
 Sprachen, die niemand liest. Ein `{compte}` löst keine Ausnahme aus, es steht
-einfach da — und `de`/`en`, die als einzige geprüft werden, sind sauber. In
-paperball-finance blieben so 1949 Zeilen in neun Sprachen jahrelang kaputt.
+einfach da — und `de`/`en`, die als einzige geprüft werden, sind sauber.
 
 Die Gegenproben sind hier wichtiger als die Positivfälle: Ein Wächter, der
 alles verwirft, ist genauso nutzlos wie einer, der nichts verwirft.
@@ -82,11 +81,11 @@ def test_ein_schon_geschuetzter_text_wird_nicht_doppelt_geschuetzt():
 
 
 # ---------------------------------------------------------------------------
-# Die Gegenprüfung — genau die Fälle aus der Messung vom 01.09.2026
+# Die Gegenprüfung — je Schadensform ein Fall
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("quelle, uebersetzung, sprache", [
-    # Umbenannt: 1843 Zeilen. Je eine echte Zeile pro betroffener Sprache.
+    # Umbenannt: je ein Fall pro Sprache.
     ("{count} Kurse", "{compte} cours", "fr"),
     ("{count} Kurse", "{geteld} cursussen", "nl"),
     ("{count} Kurse", "{liczba} kursów", "pl"),
@@ -97,9 +96,9 @@ def test_ein_schon_geschuetzter_text_wird_nicht_doppelt_geschuetzt():
     ("{count} Kurse", "{conteggio} corsi", "it"),
     # Klammer weg: nicht einmal mehr ein Platzhalter.
     ("{count} Kurse", "{Cursussen", "nl"),
-    # Ganz weg: 70 Zeilen.
+    # Ganz weg.
     ("{count} Kurse", "Kurser", "da"),
-    # Anzahl abweichend: 36 Zeilen.
+    # Anzahl abweichend.
     ("{done} / {total}", "{done} von allen", "de"),
 ])
 def test_verbogene_platzhalter_werden_verworfen(quelle, uebersetzung, sprache):
@@ -120,7 +119,7 @@ def test_heile_uebersetzung_kommt_durch(quelle, uebersetzung):
 
 def test_der_rueckfall_ist_laut(caplog):
     """Regel #7: Ein Rückfall, den niemand sieht, versteckt den eigentlichen
-    Fehler. Genau so blieb der Bug jahrelang unentdeckt."""
+    Fehler."""
     with caplog.at_level(logging.ERROR):
         pruefen("{count} Kurse", "{compte} cours", "watchlist.count", "fr")
     assert caplog.records, "der Rückfall wurde stillschweigend genommen"

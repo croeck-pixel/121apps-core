@@ -1,9 +1,8 @@
 """API-Schlüssel: Format, Prüfung, Geltungsbereiche — der Kanon als Code.
 
-Umsetzung von §2 der Fleet-Spec (`FLEET_MCP_API_SPEC.md` im marketing-Repo).
-Die Messung dort fand **fünf Apps mit fünf Fassungen**: `sk_live_`/`sk_mcp_`
-mit freien Permissions-Zeichenketten, `auf_` rollengebunden ohne Ablauf,
-finance mit Scopes und Audit. Jede war einmal ein „machen wir schnell hier".
+Umsetzung von §2 der Fleet-Spec (`FLEET_MCP_API_SPEC.md`): **ein**
+Schlüsseltyp je App für REST *und* MCP, mit demselben Format, denselben
+Geltungsbereichen und demselben Ablauf in jeder App.
 
 **Was hier steht und was nicht.** Hier steht die Logik: Wie ein Schlüssel
 aussieht, wie er gehasht und verglichen wird, ob ein Geltungsbereich reicht,
@@ -182,10 +181,9 @@ def ist_gueltig(
 ) -> bool:
     """Ob ein gefundener Schlüssel überhaupt noch trägt (§2.4).
 
-    `ersteller_aktiv` ist der Punkt, den vier von fünf Apps nicht hatten: Ein
-    Schlüssel kann nie mehr als sein Ersteller. Wird jemand deaktiviert oder
-    verliert die Rolle, hört sein Schlüssel auf zu wirken — sonst überlebt ein
-    Zugang den Zugang.
+    `ersteller_aktiv` ist Pflicht: Ein Schlüssel kann nie mehr als sein
+    Ersteller. Wird jemand deaktiviert oder verliert die Rolle, hört sein
+    Schlüssel auf zu wirken — sonst überlebt ein Zugang den Zugang.
     """
     if not ersteller_aktiv:
         return False

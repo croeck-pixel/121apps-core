@@ -1,8 +1,8 @@
 """Selbsttest: woher das Access-Token einer Anfrage kommt (FLEET_ADMIN_SPEC §2.2).
 
-Anlass: paperball-finance las in der Schreibsperre nur den Header, die
-Auth-Dependency auch das Cookie — seit der Cookie-Umstellung griff die Sperre
-nie. Die Tests halten beide Quellen fest, jede mit Gegenprobe.
+Liest eine Sperre nur den Header und die Auth-Dependency auch das Cookie, lässt
+die Sperre jede Anfrage mit Cookie durch. Die Tests halten beide Quellen fest,
+jede mit Gegenprobe.
 """
 
 import sys
@@ -16,7 +16,7 @@ from zugangs_token import token_der_anfrage  # noqa: E402
 
 
 def test_nur_cookie_liefert_das_token():
-    """Der Befund aus finance: Browser schickt nur das HttpOnly-Cookie."""
+    """Der Browser schickt nur das HttpOnly-Cookie."""
     assert token_der_anfrage(None, "abc.def.ghi") == "abc.def.ghi"
 
 

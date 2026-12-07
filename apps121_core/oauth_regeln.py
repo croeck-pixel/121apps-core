@@ -257,10 +257,9 @@ def scope_abweichungen(
     """Wo OAuth-Freigabe und API-Schlüssel verschiedene Rechte kennen — leer = gleich.
 
     Ein Connector (claude.ai) und ein Schlüssel (n8n, Skript) sollen dieselben
-    Tools erreichen können. In paperball.finance kannten Schlüssel seit
-    07.09.2026 ``watchlist:write``, OAuth nur ``("read", "run_simulation")`` —
-    über claude.ai waren 13 Schreib-Tools fünf Wochen lang unerreichbar, ohne
-    dass ein Test rot wurde.
+    Tools erreichen können. Kennt eine Seite einen Scope, den die andere nicht
+    hat, sind die Tools dahinter über einen der beiden Wege unerreichbar — ohne
+    dass ein Test rot wird.
 
     Eine Abweichung ist erlaubt, wenn sie **benannt und begründet** ist:
     ``nur_schluessel={"admin": "…"}`` bzw. ``nur_oauth={…}``. Eine leere

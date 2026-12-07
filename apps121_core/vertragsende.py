@@ -1,9 +1,8 @@
 """Vertragsende ohne Anmeldung: Kündigen (§312k BGB) und Widerrufen (§356a BGB).
 
-Spec: ``docs/FLEET_VERTRAGSENDE_SPEC.md``. Beschlossen am 29.09.2026, zuerst
-gebaut in paperball-finance. Hier stehen die Regeln ohne Speicher, damit alle
-Apps sich gleich *entscheiden*: dasselbe Prinzip wie :mod:`support_zugriff`
-und :mod:`gutschein_regeln`.
+Spec: ``docs/FLEET_VERTRAGSENDE_SPEC.md``. Hier stehen die Regeln ohne
+Speicher, damit alle Apps sich gleich *entscheiden*: dasselbe Prinzip wie
+:mod:`support_zugriff` und :mod:`gutschein_regeln`.
 
 Was hier steht und was nicht
 ----------------------------

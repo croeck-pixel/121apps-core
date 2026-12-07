@@ -248,7 +248,7 @@ SPRACHEN = ["de", "en", "fr", "it", "es", "nl", "pl", "sv", "pt", "no", "da"]
         (59, Wartezeit(59, "second")),
         (60, Wartezeit(1, "minute")),
         (61, Wartezeit(2, "minute")),
-        (2986, Wartezeit(50, "minute")),  # gemessen: „3600 Sekunden"-Meldung, 10 min später
+        (2986, Wartezeit(50, "minute")),  # eine Stunde Sperre, gut zehn Minuten später
         (3600, Wartezeit(60, "minute")),
     ],
 )
@@ -274,7 +274,7 @@ def test_die_meldung_steht_in_elf_sprachen_mit_demselben_platzhalter():
 def test_jede_wartezeit_jedes_fensters_ist_in_jeder_sprache_lesbar():
     """Kein roher Einheitenname, in keiner Sprache, für jede mögliche Zahl.
 
-    Gegenprobe zum Befund vom 29.09.2026: Babel gibt für ``nl`` + Stunden
+    Gegenprobe: Babel gibt für ``nl`` + Stunden
     „2 duration-hour" zurück. Geprüft wird über ALLE Werte bis zum größten
     Fenster — nicht über drei Stichproben.
     """
