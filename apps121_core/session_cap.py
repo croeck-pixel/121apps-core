@@ -1,15 +1,13 @@
 """Wie viele Geräte darf eine Person gleichzeitig angemeldet haben?
 
-Flottenweit identische Regel. Beschlossen am 2026-07-31.
+Flottenweit identische Regel.
 
 Warum es die Regel überhaupt braucht
 ------------------------------------
-Der heutige Zustand ist in drei Apps faktisch „genau eins": survey, support und
-aufträge führen einen einzigen ``current_refresh_jti`` am *User*. Der Login auf
-Gerät 2 überschreibt ihn — Gerät 1 fliegt raus, ohne Meldung, ohne Spur. Genau
-diese Lautlosigkeit hat die „grundlosen Logouts" so schwer auffindbar gemacht.
-
-paperball-finance/-news führen echte Sitzungen, aber ohne Obergrenze.
+Wer einen einzigen ``current_refresh_jti`` am *User* führt, erlaubt faktisch
+genau ein Gerät: Der Login auf Gerät 2 überschreibt ihn — Gerät 1 fliegt raus,
+ohne Meldung, ohne Spur. Genau diese Lautlosigkeit macht „grundlose Logouts“
+so schwer auffindbar. Echte Sitzungen ohne Obergrenze sind das andere Extrem.
 
 Die Regel
 ---------

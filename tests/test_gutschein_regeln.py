@@ -305,7 +305,7 @@ def test_amortisation_ohne_umsatz_ist_ein_fehler():
         g.monate_bis_amortisiert(5000, 0)
 
 
-# ── Dauerhafter Rabatt: eine Wahl, nie ein leeres Feld (§2.2, 20.10.2026) ──
+# ── Dauerhafter Rabatt: eine Wahl, nie ein leeres Feld (§2.2) ──────────────
 def _rabatt(**kw) -> g.Pruefung:
     werte = {"discount_percent": 20, "discount_duration": "months", "discount_months": 12,
              "max_redemptions": None, "redeemable_until": None}
@@ -341,7 +341,7 @@ def test_rabatt_ohne_laufzeit_abgelehnt():
 
 
 def test_leere_monate_heissen_nicht_unbegrenzt():
-    """Die finance-Falle von 18.09.2026: leer war „unbegrenzt" und fiel still weg."""
+    """Leer heisst nicht „unbegrenzt“ — sonst fällt der Rabatt still weg."""
     assert _rabatt(discount_months=None).grund == g.MONATE_FEHLEN
     assert _rabatt(discount_months=0).grund == g.MONATE_FEHLEN
 

@@ -70,6 +70,11 @@ def test_zu_lang():
         "fd00::1",  # eindeutig lokale IPv6-Adresse
         "0.0.0.0",
         "224.0.0.1",  # Multicast
+        "::ffff:127.0.0.1",  # IPv4-gemappt: zählt die IPv4-Adresse darin
+        "::ffff:169.254.169.254",
+        "64:ff9b::7f00:1",  # NAT64 → 127.0.0.1; is_global sagt True
+        "64:ff9b::a9fe:a9fe",  # NAT64 → 169.254.169.254
+        "::7f00:1",  # „IPv4-kompatibel" (abgekündigt); is_global sagt True
     ],
 )
 def test_nichts_von_innen(adresse):
@@ -106,3 +111,9 @@ def test_oeffentliche_adresse_geht_durch():
     """Gegenprobe. Ohne sie wäre ein Wächter, der alles ablehnt, grün."""
     pruefen("https://example.com/hook", aufloeser=aufloeser_fuer(OEFFENTLICH))
     pruefen("https://example.com/hook", aufloeser=aufloeser_fuer("2606:2800:220::1"))
+
+
+def test_gemappte_oeffentliche_adresse_geht_durch():
+    """Gegenprobe zur gemappten Form: entschieden wird nach der IPv4-Adresse
+    darin, nicht pauschal nach dem Bereich ``::ffff:0:0/96``."""
+    pruefen("https://example.com/hook", aufloeser=aufloeser_fuer("::ffff:" + OEFFENTLICH))

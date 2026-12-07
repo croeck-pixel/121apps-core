@@ -65,7 +65,7 @@ def test_erteilt_ohne_frist_gilt_nicht():
 
 @pytest.mark.parametrize("status", ["requested", "declined", "revoked", "GRANTED", "erteilt"])
 def test_nur_granted_laeuft(status):
-    """Auch der alte finance-Wert „erteilt“ zählt nicht — der Kanon heißt `granted`."""
+    """Auch ein Altwert wie „erteilt“ zählt nicht — der Kanon heißt `granted`."""
     assert not laeuft(status=status, gueltig_bis=JETZT + timedelta(days=1), jetzt=JETZT)
 
 

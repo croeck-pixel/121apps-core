@@ -1,17 +1,9 @@
 """Ordner: wie eine App Dinge gruppiert — und was beim Entfernen passiert.
 
-Umsetzung von `docs/FLEET_FOLDERS_SPEC.md`. Der Anlass ist eine Messung vom
-30.08.2026: nutzer-anlegbare Ordner gibt es **viermal in drei Apps**, im
-Fundament gar nicht, und keine zwei Fassungen sind gleich.
-
-    survey_folders        survey-app     workspace, flach, position, mode
-    presentation_folders  survey-app     zweite Kopie IN DERSELBEN APP
-    widget_folders        support-app    Kopf sagt selbst: "1:1 aus survey-app"
-    portfolio_lists       pb-finance/-news  user statt workspace, ohne position
-
-Der Kopf von `widget_folders` nennt die Herkunft ausdrücklich — das Muster
-wurde also bewusst kopiert statt geteilt. Der fünfte Bedarf (Wertpapier-Ordner
-in paperball) war der Anlass, es hierher zu ziehen.
+Umsetzung von `docs/FLEET_FOLDERS_SPEC.md`. Nutzer-anlegbare Ordner braucht
+mehr als eine App, und getrennt gebaute Fassungen gleichen sich nie: Jede
+entscheidet anders, was flach ist, was eine Position hat und was beim Löschen
+passiert. Deshalb stehen die Entscheidungen hier.
 
 **Was hier steht und was nicht.** Hier stehen die Entscheidungen: wie viele
 Ordner ein Objekt haben darf, was ein Entfernen bedeutet, wann überhaupt
@@ -25,15 +17,14 @@ Apps haben verschiedene Mandanten-Modelle (`workspace_id`, `user_id`,
 Die sechs Entscheidungen, die mehr zählen als der Code
 ------------------------------------------------------
 
-1. **Ordner sind flach.** Kein `parent_id`, keine Unterordner. Alle vier
-   bestehenden Fassungen sind flach, und das ist kein Zufall: Verschachtelung
+1. **Ordner sind flach.** Kein `parent_id`, keine Unterordner. Verschachtelung
    verlangt eine Antwort auf "zählt das Kind zum Elternordner?" bei jeder
    Zählung, jeder Auswahl und jedem Löschen. Zusammen mit Mehrfachzuordnung
    (Punkt 2) wird daraus ein Graph, den niemand mehr im Kopf hat. Wer
    Hierarchie braucht, nimmt zwei Ordner und einen längeren Namen.
 
 2. **Mehrfachzuordnung ist eine Entscheidung der App, keine des Objekts.**
-   Vier Apps wollen "ein Ordner je Objekt", paperball will "ein Wertpapier in
+   Manche Objektarten brauchen "ein Ordner je Objekt", andere "ein Objekt in
    mehreren Ordnern". Beides ist richtig — aber die Wahl fällt einmal je
    Objektart, nicht je Objekt. Sonst gibt es innerhalb einer Liste Zeilen, die
    sich beim Entfernen verschieden verhalten, und das kann niemand vorhersehen.
@@ -62,6 +53,13 @@ Die sechs Entscheidungen, die mehr zählen als der Code
    Ordner umbenennen, die Freigabe ändern oder ihn löschen darf nur, wem er
    gehört, plus die Verwaltung der Organisation. Sonst kann ein Mitglied die
    Arbeit aller anderen in einem Klick entfernen.
+
+   Dasselbe gilt fürs Sortieren — und daraus folgt, dass eine Liste
+   verwaltbare und nicht verwaltbare Ordner MISCHT. Die Antwort sagt es je
+   Ordner (`darf_verwalten`), eine Reihenfolge enthält nur verwaltbare, und
+   die nicht verwaltbaren stehen fest vorn (siehe `baue_antwort`). Schickt
+   die Oberfläche beim Umsortieren alle Ordner, auch einen Systemordner, lehnt
+   die Route die ganze Reihenfolge mit 403 ab, und kein Verschieben kommt an.
 """
 
 from __future__ import annotations
@@ -74,9 +72,9 @@ from dataclasses import dataclass, field
 # Grenzen
 # ---------------------------------------------------------------------------
 
-#: Längste erlaubte Ordnerbezeichnung. Entspricht dem `String(255)` aller vier
-#: bestehenden Fassungen — kein neuer Wert, damit eine Angleichung bestehender
-#: Daten nie an der Länge scheitert.
+#: Längste erlaubte Ordnerbezeichnung. Entspricht dem üblichen `String(255)` —
+#: kein neuer Wert, damit eine Angleichung bestehender Daten nie an der Länge
+#: scheitert.
 NAME_MAX = 255
 
 #: Abstand zwischen zwei Positionen bei der Neuvergabe. Lücken erlauben es,
@@ -92,12 +90,11 @@ class Zuordnung(enum.Enum):
     """
 
     #: Höchstens ein Ordner je Objekt. Speicherform: Fremdschlüsselspalte am
-    #: Objekt. So arbeiten survey_folders, presentation_folders, widget_folders
-    #: und portfolio_lists.
+    #: Objekt.
     EINDEUTIG = "eindeutig"
 
     #: Beliebig viele Ordner je Objekt. Speicherform: eigene Zuordnungstabelle
-    #: mit einer Zeile je Paar. So arbeiten die Wertpapier-Ordner in paperball.
+    #: mit einer Zeile je Paar.
     MEHRFACH = "mehrfach"
 
 
@@ -425,7 +422,14 @@ def neu_ordnen(ids: list[str]) -> dict[str, int]:
     """Positionen für eine vom Nutzer gezogene Reihenfolge.
 
     Nimmt die Liste in der gewünschten Reihenfolge und gibt je Kennung die zu
-    speichernde Position zurück. Bewusst werden **alle** neu vergeben statt nur
+    speichernde Position zurück.
+
+    Die Liste enthält **nur Ordner, die die Person verwalten darf**
+    (`darf_ordner_verwalten`). Steht ein anderer darin, lehnt die Route die
+    ganze Reihenfolge ab, statt ihn still zu überspringen — eine halb
+    gespeicherte Reihenfolge sieht aus wie eine zufällige. Dass die Oberfläche
+    gar nicht erst einen solchen Ordner schickt, regelt `darf_verwalten` in
+    der Antwort (siehe `baue_antwort`); diese Funktion kennt keine Rechte. Bewusst werden **alle** neu vergeben statt nur
     die verschobene angepasst: Das ist ein Schreibvorgang mehr und dafür
     lückenlos reproduzierbar. Teilweise Neuvergabe erzeugt über Monate
     Positions-Kollisionen, deren Reihenfolge dann von der Kennung abhängt — und
@@ -453,6 +457,12 @@ class OrdnerAnsicht:
     position: int
     objekte: list = field(default_factory=list)
     geteilt: bool = False
+    #: Ob die anfragende Person diesen Ordner umbenennen, sortieren,
+    #: freigeben und löschen darf. Die App setzt es aus
+    #: `darf_ordner_verwalten` (bzw. `False` für eigene Sonderfälle wie einen
+    #: Systemordner). Vorgabe `True`, damit Apps ohne geteilte oder fremde
+    #: Ordner nichts nachtragen müssen.
+    darf_verwalten: bool = True
 
 
 def baue_antwort(
@@ -467,7 +477,8 @@ def baue_antwort(
     {
       "zuordnung": "eindeutig" | "mehrfach",
       "wurzel":    "ungeordnet" | "alle",
-      "ordner":    [{"id", "name", "position", "geteilt", "objekte": [...]}],
+      "ordner":    [{"id", "name", "position", "geteilt", "darf_verwalten",
+                     "objekte": [...]}],
       "wurzel_objekte": [...]
     }
     ```
@@ -483,6 +494,16 @@ def baue_antwort(
     Vergleichsform der Bezeichnung — ohne zweites Kriterium ist die Reihenfolge
     gleicher Positionen die der Datenbank, also von Lauf zu Lauf verschieden.
 
+    **Nicht verwaltbare Ordner stehen vor allen verwaltbaren**, unter sich
+    wieder nach Position. `darf_verwalten` steht in der Antwort, damit die
+    Oberfläche weiß, welche Ordner sie umbenennen und sortieren lassen darf —
+    und nur diese an die Reihenfolge-Route schickt. Fest vorn, weil `position`
+    eine Spalte am Ordner ist und nicht je Person gilt: Die Position eines
+    fremden Team-Ordners setzt sein Eigentümer, die eines Systemordners
+    niemand. Stünden sie zwischen den eigenen, sähe die Person nach dem
+    Sortieren nicht die Reihenfolge, die sie gezogen hat — „nach unten" über
+    einen fremden Ordner hinweg täte scheinbar nichts.
+
     `wurzel` überschreibt die Ableitung aus der Kardinalität (siehe
     `wurzel_fuer` und Regel 5). Wer bei Mehrfachzuordnung `Wurzel.UNGEORDNET`
     wählt, bekommt eine Wurzel, die nur zeigt, was in KEINEM Ordner liegt —
@@ -490,7 +511,9 @@ def baue_antwort(
     muss dann auch nur diese Objekte enthalten; der Baustein filtert nicht, er
     beschriftet.
     """
-    sortiert = sorted(ordner, key=lambda o: (o.position, _vergleichsform(o.name)))
+    sortiert = sorted(
+        ordner, key=lambda o: (o.darf_verwalten, o.position, _vergleichsform(o.name))
+    )
     return {
         "zuordnung": zuordnung.value,
         "wurzel": (wurzel or wurzel_fuer(zuordnung)).value,
@@ -500,6 +523,7 @@ def baue_antwort(
                 "name": o.name,
                 "position": o.position,
                 "geteilt": o.geteilt,
+                "darf_verwalten": o.darf_verwalten,
                 "objekte": o.objekte,
             }
             for o in sortiert

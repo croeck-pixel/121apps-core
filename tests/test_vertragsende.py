@@ -285,50 +285,50 @@ def test_widerruf_nach_der_frist_wird_ordentliche_kuendigung():
 
 
 def test_frist_beginnt_am_folgetag_und_endet_um_mitternacht_berlin():
-    # Mittwoch 16.09.2026 23:30 Berlin = 21:30 UTC → Frist Tag 1 ist der 17.09.,
-    # Tag 14 der 30.09. (Mittwoch) → Ende 01.10. 00:00 Berlin.
+    # Mittwoch 2026-09-16 23:30 Berlin = 21:30 UTC → Frist Tag 1 ist der
+    # 2026-09-17, Tag 14 der 2026-09-30 (Mittwoch) → Ende 2026-10-01 00:00 Berlin.
     schluss = datetime(2026, 9, 16, 21, 30, tzinfo=UTC)
     ende = widerrufsfrist_ende(schluss, schluss)
     assert ende == datetime(2026, 10, 1, 0, 0, tzinfo=BERLIN)
-    # Gegenprobe UTC-Datum: um 22:30 UTC ist es in Berlin schon der 17.09.
+    # Gegenprobe UTC-Datum: um 22:30 UTC ist es in Berlin schon der 2026-09-17.
     spaet = datetime(2026, 9, 16, 22, 30, tzinfo=UTC)
     assert widerrufsfrist_ende(spaet, spaet) == datetime(2026, 10, 2, 0, 0, tzinfo=BERLIN)
 
 
 def test_fristende_am_wochenende_rutscht_auf_montag():
-    # Samstag 05.09.2026 + 14 = Samstag 19.09. → Montag 21.09.
+    # Samstag 2026-09-05 + 14 = Samstag 2026-09-19 → Montag 2026-09-21.
     schluss = datetime(2026, 9, 5, 10, 0, tzinfo=UTC)
     assert widerrufsfrist_ende(schluss, schluss) == ende_des_tages(date(2026, 9, 21))
 
 
 def test_fristende_am_feiertag_rutscht_weiter():
-    # 19.09.2026 + 14 = Samstag 03.10. (Tag der Deutschen Einheit, zugleich
-    # Samstag) → Montag 05.10.
+    # 2026-09-19 + 14 = Samstag 2026-10-03 (Tag der Deutschen Einheit, zugleich
+    # Samstag) → Montag 2026-10-05.
     schluss = datetime(2026, 9, 19, 10, 0, tzinfo=UTC)
     assert widerrufsfrist_ende(schluss, schluss) == ende_des_tages(date(2026, 10, 5))
-    # Karfreitag 2027 ist der 26.03. — 12.03. + 14 = Freitag 26.03. → Dienstag
-    # 30.03. (Ostermontag 29.03. dazwischen).
+    # Karfreitag 2027 ist der 2027-03-26 — 2027-03-12 + 14 = Freitag 2027-03-26
+    # → Dienstag 2027-03-30 (Ostermontag 2027-03-29 dazwischen).
     schluss = datetime(2027, 3, 12, 10, 0, tzinfo=UTC)
     assert widerrufsfrist_ende(schluss, schluss) == ende_des_tages(date(2027, 3, 30))
 
 
 def test_ohne_belehrung_zwoelf_monate_und_vierzehn_tage():
     schluss = datetime(2026, 1, 15, 10, 0, tzinfo=UTC)
-    # 15.01.2027 + 14 = Freitag 29.01.2027
+    # 2027-01-15 + 14 = Freitag 2027-01-29
     assert widerrufsfrist_ende(schluss, None) == ende_des_tages(date(2027, 1, 29))
 
 
 def test_spaete_belehrung_startet_die_frist_neu_aber_nie_ueber_die_hoechstfrist():
     schluss = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
     belehrung = datetime(2026, 9, 10, 10, 0, tzinfo=UTC)
-    # 10.09. + 14 = Donnerstag 24.09.
+    # 2026-09-10 + 14 = Donnerstag 2026-09-24
     assert widerrufsfrist_ende(schluss, belehrung) == ende_des_tages(date(2026, 9, 24))
     sehr_spaet = datetime(2028, 1, 1, tzinfo=UTC)
     assert widerrufsfrist_ende(schluss, sehr_spaet) == widerrufsfrist_ende(schluss, None)
 
 
 def test_monatsende_bei_der_hoechstfrist():
-    # 29.02.2028 + 12 Monate → 28.02.2029 (§188 Abs. 3), + 14 = 14.03.2029 (Mi)
+    # 2028-02-29 + 12 Monate → 2029-02-28 (§188 Abs. 3), + 14 = 2029-03-14 (Mi)
     schluss = datetime(2028, 2, 29, 10, 0, tzinfo=UTC)
     assert widerrufsfrist_ende(schluss, None) == ende_des_tages(date(2029, 3, 14))
 

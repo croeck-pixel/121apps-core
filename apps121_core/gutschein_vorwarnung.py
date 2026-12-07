@@ -380,7 +380,7 @@ def _abo_id(invoice: Mapping[str, Any]) -> str:
 
     Bis API-Version ``2025-03-31.basil`` steht sie in ``subscription``, danach
     in ``parent.subscription_details.subscription``. Die Flotte hat beide im
-    Einsatz (Vokabero liest beide). Das ist keine Ausweichkette über ähnliche
+    Einsatz. Das ist keine Ausweichkette über ähnliche
     Felder, sondern dieselbe Angabe in zwei dokumentierten Formaten — und
     fehlt sie in beiden, ist es keine Abo-Rechnung, und das wird gesagt.
     """

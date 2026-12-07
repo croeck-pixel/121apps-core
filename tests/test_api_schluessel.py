@@ -169,7 +169,7 @@ def test_genau_im_ablaufmoment_traegt_er_nicht_mehr():
 
 
 def test_ein_schluessel_kann_nie_mehr_als_sein_ersteller():
-    """Der Punkt, den vier von fünf Apps nicht hatten.
+    """Ein Schlüssel hängt an seinem Ersteller.
 
     Wird jemand deaktiviert oder verliert die Rolle, hört sein Schlüssel auf
     zu wirken — sonst überlebt ein Zugang den Zugang.

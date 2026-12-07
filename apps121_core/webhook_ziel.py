@@ -1,6 +1,6 @@
 """Wohin ein ausgehender Webhook gehen darf — und wohin nie.
 
-Umsetzung der Lücke in §6 der Fleet-Spec: Der Kanon beschreibt Signatur,
+Ergänzung zu §6 der Fleet-Spec: Der Kanon beschreibt Signatur,
 Wiederholung und Abschaltung, aber **nicht die Zieladresse**. Und genau die ist
 das gefährliche Stück.
 
@@ -27,8 +27,6 @@ hält ihn nicht auf.
 
 Nutzt nur die Standardbibliothek. Die Endpunkte, die Speicherung und das
 Zustell-Protokoll gehören in die App; diese Regel unterscheidet sich nicht.
-
-Herkunft: paperball.ai PR #70 (16.08.2026).
 """
 
 from __future__ import annotations
@@ -140,5 +138,20 @@ def nicht_erreichbar_von_aussen(adresse) -> bool:
     **Multicast bleibt trotzdem verboten.** `224.0.0.1` meldet
     `is_global=True`, weil es routbar ist. Ein Webhook an eine
     Multicast-Adresse ist gleichwohl keiner.
+
+    **Reservierte Bereiche auch.** `is_global` allein lässt zwei IPv6-Formen
+    durch, die eine IPv4-Adresse in sich tragen: `64:ff9b::7f00:1` (NAT64,
+    RFC 6052 — der Übersetzer macht daraus `127.0.0.1`) und `::7f00:1`
+    (die abgekündigte „IPv4-kompatible" Form). Beide liegen in `::/8`, das
+    Python als reserviert führt, nicht als privat — deshalb sperrt der
+    Baustein zusätzlich `is_reserved`.
+
+    **IPv4-gemappte Adressen entscheidet die IPv4-Adresse darin.**
+    `::ffff:127.0.0.1` ist `127.0.0.1`. Python hat die Eigenschaften
+    gemappter Adressen über die Versionen hinweg geändert (anfangs galt der
+    ganze Bereich `::ffff:0:0/96` als privat, später wird hineingeschaut) —
+    hier hängt die Antwort nicht davon ab.
     """
-    return not adresse.is_global or adresse.is_multicast
+    if isinstance(adresse, ipaddress.IPv6Address) and adresse.ipv4_mapped:
+        return nicht_erreichbar_von_aussen(adresse.ipv4_mapped)
+    return not adresse.is_global or adresse.is_multicast or adresse.is_reserved

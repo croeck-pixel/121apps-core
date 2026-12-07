@@ -125,7 +125,7 @@ def test_einzelner_ueberlanger_satz_wird_hart_geschnitten(zaehler):
     ],
 )
 def test_satzgrenze_auch_ausserhalb_des_deutschen_alphabets(zaehler, satzanfang, sprache):
-    """Die Vorlage prüfte ``[A-ZÄÖÜ]`` — neun der elf Sprachen fielen durch.
+    """Eine Klasse wie ``[A-ZÄÖÜ]`` ließe neun der elf Sprachen durchfallen.
 
     Ein Absatz aus zwei Sätzen, der zu lang für einen Abschnitt ist, muss an
     der Satzgrenze geteilt werden. Wird der zweite Satzanfang nicht erkannt,

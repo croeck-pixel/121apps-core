@@ -1,7 +1,7 @@
 """Selbsttest für den Ordner-Kanon.
 
 Warum das ein Gate braucht: Ordner sehen aus wie eine triviale Sache, und
-genau deshalb wurden sie viermal neu gebaut. Die Fehler dieser Klasse sind
+genau deshalb baut man sie leicht mehrfach neu. Die Fehler dieser Klasse sind
 nicht laut, sondern zermürbend — ein Dialog, der immer fragt, wird
 weggeklickt; ein Ordner, dessen Löschen den Inhalt mitnimmt, kostet Daten;
 zwei Ordner, die sich nur in der Groß-/Kleinschreibung unterscheiden, sind in
@@ -316,6 +316,56 @@ def test_antwort_traegt_inhalt_und_freigabe_durch():
     assert ordner["geteilt"] is True
     assert ordner["objekte"] == [{"isin": "IE00B3RBWM25"}]
     assert antwort["wurzel_objekte"] == [{"isin": "IE00BLP5S460"}]
+
+
+def test_antwort_sagt_je_ordner_ob_er_verwaltbar_ist():
+    """Die Oberfläche entscheidet daran, was sie umbenennen und sortieren lässt."""
+    antwort = baue_antwort(
+        [_ansicht("eigen", "Eigen", 0), _ansicht("team", "Team", 10, darf_verwalten=False)],
+        [],
+        Zuordnung.EINDEUTIG,
+    )
+    nach_id = {o["id"]: o["darf_verwalten"] for o in antwort["ordner"]}
+    assert nach_id == {"team": False, "eigen": True}
+
+
+def test_ohne_angabe_ist_ein_ordner_verwaltbar():
+    """Apps ohne geteilte oder fremde Ordner tragen nichts nach."""
+    antwort = baue_antwort([_ansicht("a", "A", 0)], [], Zuordnung.EINDEUTIG)
+    assert antwort["ordner"][0]["darf_verwalten"] is True
+
+
+def test_nicht_verwaltbare_ordner_stehen_fest_vorn():
+    """Die Position eines fremden Ordners setzt nicht die Person, die ihn sieht.
+    Zwischen den eigenen stünde er der eigenen Reihenfolge im Weg."""
+    antwort = baue_antwort(
+        [
+            _ansicht("e1", "Eigen 1", 0),
+            _ansicht("sys", "System", 5, darf_verwalten=False),
+            _ansicht("e2", "Eigen 2", 10),
+            _ansicht("fremd", "Fremd", 0, darf_verwalten=False),
+        ],
+        [],
+        Zuordnung.MEHRFACH,
+    )
+    assert [o["id"] for o in antwort["ordner"]] == ["fremd", "sys", "e1", "e2"]
+
+
+def test_vorn_stehen_heisst_nicht_die_eigene_reihenfolge_aufgeben():
+    """Gegenprobe: Ohne nicht verwaltbare Ordner bleibt es bei der Position —
+    eine Sortierung, die alles nach `darf_verwalten` umwirft, fiele hier auf."""
+    antwort = baue_antwort(
+        [_ansicht("b", "B", 20), _ansicht("a", "A", 0), _ansicht("c", "C", 10)],
+        [],
+        Zuordnung.EINDEUTIG,
+    )
+    assert [o["id"] for o in antwort["ordner"]] == ["a", "c", "b"]
+    gemischt = baue_antwort(
+        [_ansicht("e", "Eigen", 0), _ansicht("f", "Fremd", 99, darf_verwalten=False)],
+        [],
+        Zuordnung.EINDEUTIG,
+    )
+    assert [o["id"] for o in gemischt["ordner"]] == ["f", "e"]
 
 
 def test_ordner_ansicht_teilen_sich_keine_liste():
