@@ -1,0 +1,17 @@
+# Was die Tests in der CI brauchen (.github/workflows/ci.yml). Das Paket selbst
+# bleibt ohne Abhängigkeit; alles hier ist nur für die Tests.
+#
+# Jede Zeile nennt eine feste Version (`==`), dieselbe wie im Fundament: ein
+# Lauf soll nicht rot oder grün werden, nur weil an dem Tag eine neue Version
+# erschienen ist.
+
+pytest==9.2.0
+# Die Redis-Tests von `rate_limit` sind async (Modus `auto`, pyproject.toml).
+pytest-asyncio==1.5.0
+# `rate_limit.wartezeit_text` lädt Babel erst beim Aufruf. Ohne das Paket
+# würden genau diese Tests übersprungen statt geprüft.
+babel==2.19.0
+# `rate_limit`: das Lua-Skript läuft gegen den Redis-Dienst der CI.
+redis==8.2.0
+# `webhook_ziel.httpx_anfrage` wird mit echtem httpx geprüft.
+httpx==0.29.0

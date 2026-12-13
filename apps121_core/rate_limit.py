@@ -48,18 +48,40 @@ Vier Entscheidungen, die wichtiger sind als die Zahlen:
    verlängert nichts, wundert sich aber. ``Retry-After`` gehört in den Header
    UND in den Satz.
 
+5. **Prüfen und Eintragen sind EIN Schritt.** Wer erst zählt und danach
+   getrennt einträgt, lässt eine gleichzeitige Salve vollständig durch: alle
+   Aufrufe lesen denselben Stand „unter der Grenze“. Gezählt wird deshalb mit
+   ``FENSTER_SKRIPT`` — ein Lua-Skript, das Redis am Stück ausführt
+   (``fenster_aufruf``). Ein Zähler, der erst nach der eigentlichen Prüfung
+   feststeht („nur Fehlversuche zählen“), belegt den Platz vorher und gibt ihn
+   bei Erfolg zurück (``FensterAufruf.freigabe``) — nie „erst prüfen, dann
+   zählen“.
+
 Was dieses Modul NICHT tut
 --------------------------
 Es spricht weder mit Redis noch mit FastAPI und kennt die i18n der App nicht.
-Die Apps benutzen unterschiedliche Redis-Clients (synchron und asynchron),
-unterschiedliche IP-Helfer und unterschiedliche i18n — hier steht nur, was
-flottenweit gleich sein muss: die Grenzen, die Schlüsselform und die
-Entscheidung. Das Rezept für die drei Redis-Aufrufe steht in ``REDIS_REZEPT``.
+Die Apps benutzen unterschiedliche Redis-Clients (synchron und asynchron) und
+unterschiedliche i18n — hier steht, was flottenweit gleich sein muss: die
+Grenzen, die Schlüsselform, das Skript, seine Argumente und die Auswertung
+seiner Antwort. Ausgeführt wird in der App: ``r.execute_command(*befehl)``
+geht mit jedem Client gleich.
+
+Woher eine Anfrage kommt, entscheidet dieses Modul nicht: Die Herkunft liefert
+``besucher_adresse`` (``Besucher.herkunft``). ``schluessel`` fasst eine
+IPv6-Adresse trotzdem selbst auf ihr ``/64`` zusammen — für Aufrufer, die eine
+Adresse aus einer anderen Quelle (Protokoll, Webhook-Absender) übergeben.
+
+Nutzt nur die Standardbibliothek.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import ipaddress
+import re
+import secrets
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from math import ceil
+from typing import Protocol
 
 #: Herkunft, wenn die App keine IP ermitteln kann. Ein fester Wert ist besser
 #: als gar keine Begrenzung: dann teilen sich alle unbekannten Aufrufer ein
@@ -166,15 +188,50 @@ class Entscheidung:
     #: Sekunden bis zum nächsten freien Versuch. 0, wenn erlaubt.
     #: Gehört in den ``Retry-After``-Header — und über ``wartezeit_text`` in die Meldung.
     retry_after: int
+    #: Nur aus ``FensterAufruf.auswerten``: das eingetragene Mitglied, wenn der
+    #: Aufruf erlaubt war — damit lässt sich der Eintrag wieder herausnehmen.
+    mitglied: str | None = None
+    #: Nur aus ``FensterAufruf.auswerten``: je Fenster (in der Reihenfolge des
+    #: Aufrufs) die Treffer VOR diesem Aufruf.
+    treffer_je_fenster: tuple[int, ...] = ()
+    #: Nur aus ``FensterAufruf.auswerten``: die Schlüssel der Fenster, die voll waren.
+    volle_fenster: tuple[str, ...] = ()
+
+
+#: Bis zu dieser Präfixlänge ist eine IPv6-Adresse **eine** Herkunft — derselbe
+#: Wert wie ``besucher_adresse.IPV6_PRAEFIX`` (das Modul gehört nicht zu diesem
+#: Paket; der Test, der beide gleich hält, läuft im Fundament).
+IPV6_PRAEFIX = 64
+
+
+def _herkunft_normal(herkunft: str) -> str:
+    """Eine IPv6-Adresse wird ihr ``/64``, eine verpackte IPv4-Adresse IPv4.
+
+    Alles andere (IPv4, ein schon zusammengefasstes Netz, ein Hash, eine
+    Konto-Kennung) bleibt, wie es ist. Ohne das bekäme jeder IPv6-Anschluss
+    2^64 eigene Zähler — und jede Grenze wäre für ihn keine.
+    """
+    if ":" not in herkunft or "/" in herkunft:
+        return herkunft
+    try:
+        adresse = ipaddress.ip_address(herkunft)
+    except ValueError:
+        return herkunft
+    if isinstance(adresse, ipaddress.IPv6Address):
+        if adresse.ipv4_mapped is not None:
+            return str(adresse.ipv4_mapped)
+        return str(ipaddress.ip_network((adresse, IPV6_PRAEFIX), strict=False))
+    return herkunft
 
 
 def schluessel(bucket: str, herkunft: str) -> str:
     """Redis-Schlüssel für Bucket + Herkunft.
 
     Flottenweit dieselbe Form, damit ein Blick in Redis in jeder App gleich
-    aussieht und Betriebsskripte über alle Apps funktionieren.
+    aussieht und Betriebsskripte über alle Apps funktionieren. Eine
+    IPv6-Adresse zählt als ihr ``/64`` (siehe ``_herkunft_normal``).
     """
-    return f"{SCHLUESSEL_PRAEFIX}:{bucket}:{herkunft or UNBEKANNTE_HERKUNFT}"
+    return f"{SCHLUESSEL_PRAEFIX}:{bucket}:{_herkunft_normal(herkunft) or UNBEKANNTE_HERKUNFT}"
 
 
 def regel_fuer(bucket: str) -> Regel:
@@ -325,22 +382,283 @@ def wartezeit_text(sekunden: int, sprache: str) -> str:
     return text
 
 
-#: Wie die App zählt — flottenweit dasselbe Rezept, damit die Zahlen in
-#: ``LIMITS`` überall dasselbe bedeuten.
-#:
-#: Drei Aufrufe, die ersten beiden in EINER Pipeline (Redis führt sie
-#: zusammenhängend aus):
-#:
-#:   1. ``ZREMRANGEBYSCORE key -inf (jetzt - fenster)``  — Abgelaufenes weg
-#:   2. ``ZCARD key`` und ``ZRANGE key 0 0 WITHSCORES``  — Anzahl + Ältester
-#:      -> ``entscheide(...)``
-#:   3. nur wenn erlaubt: ``ZADD key jetzt <eindeutig>`` + ``EXPIRE key fenster``
-#:
-#: Der ``EXPIRE`` bei jedem Eintrag ist kein Versehen: er hält den Schlüssel am
-#: Leben, solange Verkehr da ist, und lässt ihn danach von selbst verschwinden.
-#: Ohne ihn bliebe je Herkunft ein Schlüssel für immer stehen.
-#:
-#: Das Mitglied im Sortiersatz muss eindeutig sein (Zeitstempel + Zufall),
-#: sonst überschreiben zwei Aufrufe in derselben Millisekunde einander und
-#: einer wird nicht gezählt.
-REDIS_REZEPT = "ZREMRANGEBYSCORE -> ZCARD + ZRANGE 0 0 -> entscheide -> ZADD + EXPIRE"
+# ---------------------------------------------------------------------------
+# Das Zählen in Redis: ein Skript, ein Aufruf
+# ---------------------------------------------------------------------------
+#
+# Je Fenster ein Sortiersatz: Mitglied = eindeutige Kennung des Aufrufs,
+# Punktzahl = Zeitpunkt. Das Skript räumt Abgelaufenes weg, zählt, und trägt
+# NUR ein, wenn in JEDEM übergebenen Fenster Platz ist — alles am Stück. Mehrere
+# Fenster in einem Aufruf (z. B. „je Konto“ und „je Konto und Herkunft“) sind
+# damit gemeinsam atomar: Entweder zählt der Aufruf überall oder nirgends.
+#
+# Der ``EXPIRE`` bei jedem Eintrag hält den Schlüssel am Leben, solange Verkehr
+# da ist, und lässt ihn danach von selbst verschwinden. Das Mitglied ist
+# eindeutig (Zeitstempel + Zufall), sonst überschrieben zwei Aufrufe in
+# derselben Millisekunde einander und einer würde nicht gezählt.
+#
+# Alle Schlüssel eines Aufrufs müssen auf demselben Redis liegen (in einem
+# Cluster: gleicher Hash-Slot). Die Flotte betreibt je App ein Redis.
+
+#: KEYS[i] = Schlüssel des i-ten Fensters.
+#: ARGV[1] = jetzt, ARGV[2] = Mitglied, danach je Fenster drei Werte:
+#: Grenze (älter als das fällt heraus), Limit, Fensterlänge in Sekunden.
+#: Antwort: {eingetragen (0/1), je Fenster: Treffer vorher, ältester Zeitpunkt oder ""}.
+FENSTER_SKRIPT = """\
+local frei = 1
+local antwort = {0}
+for i = 1, #KEYS do
+  local b = 2 + (i - 1) * 3
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', '(' .. ARGV[b + 1])
+  local treffer = redis.call('ZCARD', KEYS[i])
+  local aeltester = redis.call('ZRANGE', KEYS[i], 0, 0, 'WITHSCORES')
+  if treffer >= tonumber(ARGV[b + 2]) then
+    frei = 0
+  end
+  antwort[#antwort + 1] = treffer
+  antwort[#antwort + 1] = aeltester[2] or ''
+end
+if frei == 1 then
+  for i = 1, #KEYS do
+    local b = 2 + (i - 1) * 3
+    redis.call('ZADD', KEYS[i], ARGV[1], ARGV[2])
+    redis.call('EXPIRE', KEYS[i], ARGV[b + 3])
+  end
+  antwort[1] = 1
+end
+return antwort
+"""
+
+#: Nimmt ein Mitglied aus allen übergebenen Fenstern wieder heraus.
+#: KEYS = die Fenster, ARGV[1] = Mitglied. Antwort: Zahl der entfernten Einträge.
+FREIGABE_SKRIPT = """\
+local weg = 0
+for i = 1, #KEYS do
+  weg = weg + redis.call('ZREM', KEYS[i], ARGV[1])
+end
+return weg
+"""
+
+#: Kurzform des Rezepts — für Kommentare und Betriebsnotizen. Ein Rezept aus
+#: getrennten Aufrufen (zählen, entscheiden, eintragen) ist nicht atomar und
+#: gilt nicht.
+REDIS_REZEPT = "EVAL FENSTER_SKRIPT (räumen, zählen, nur bei Platz eintragen) -> FensterAufruf.auswerten"
+
+#: Fehlercodes dieses Teils — Maschinencodes fürs Log, nie für Menschen.
+ANTWORT_UNGUELTIG = "rate_limit:antwort_ungueltig"
+ANTWORT_WIDERSPRUCH = "rate_limit:antwort_widerspruch"
+
+
+class RateLimitFehler(ValueError):
+    """Die Antwort aus Redis passt nicht zum Aufruf — ein Programmier- oder Versionsfehler.
+
+    ``code`` ist ``ANTWORT_UNGUELTIG`` oder ``ANTWORT_WIDERSPRUCH``. Bewusst
+    eine Ausnahme und kein „im Zweifel erlaubt“: eine Antwort, die sich nicht
+    lesen lässt, ist kein Redis-Ausfall, sondern ein falsches Skript.
+    """
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(f"{code}: {detail}")
+        self.code = code
+
+
+class FensterArt(Protocol):
+    """Was ein Fenster braucht — erfüllt von ``Fenster`` und gleich gebauten
+    Klassen anderer Bausteine (``fehlversuche``, ``versand_grenzen``)."""
+
+    @property
+    def schluessel(self) -> str: ...
+
+    @property
+    def limit(self) -> int: ...
+
+    @property
+    def fenster_sekunden(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class Fenster:
+    """Ein Schlüssel mit seiner Grenze."""
+
+    schluessel: str
+    limit: int
+    fenster_sekunden: int
+
+    def __post_init__(self) -> None:
+        Regel(self.limit, self.fenster_sekunden)  # dieselben Prüfungen
+
+
+def fenster(bucket: str, herkunft: str) -> Fenster:
+    """Das Fenster eines Buckets aus ``LIMITS`` für eine Herkunft."""
+    regel = regel_fuer(bucket)
+    return Fenster(schluessel(bucket, herkunft), regel.limit, regel.fenster_sekunden)
+
+
+def _zahl(wert: float) -> str:
+    # repr() ist für float verlustfrei; Redis liest es als double.
+    return repr(float(wert))
+
+
+@dataclass(frozen=True)
+class FensterAufruf:
+    """Ein fertiger Aufruf von ``FENSTER_SKRIPT`` samt allem, was die Auswertung braucht.
+
+    ``befehl`` geht unverändert an ``r.execute_command(*aufruf.befehl)`` —
+    synchron oder asynchron, mit oder ohne ``decode_responses``.
+    """
+
+    fenster: tuple[Fenster, ...]
+    jetzt: float
+    mitglied: str
+    befehl: tuple[str | int, ...] = field(repr=False)
+
+    def auswerten(self, antwort: object) -> Entscheidung:
+        """Die Antwort des Skripts → ``Entscheidung``. Wirft ``RateLimitFehler``."""
+        return _auswerten(self, antwort)
+
+    def freigabe(self) -> tuple[str | int, ...]:
+        """Befehl, der diesen Eintrag aus allen Fenstern wieder herausnimmt.
+
+        Für Zähler, die erst nach der Prüfung feststehen: belegen, prüfen, bei
+        Erfolg freigeben. So sieht kein gleichzeitiger Versuch einen Platz, den
+        ein anderer gerade benutzt.
+        """
+        schluessel_ = [f.schluessel for f in self.fenster]
+        return ("EVAL", FREIGABE_SKRIPT, len(schluessel_), *schluessel_, self.mitglied)
+
+
+def fenster_aufruf(
+    fenster_: Iterable[FensterArt],
+    *,
+    jetzt: float,
+    mitglied: str | None = None,
+) -> FensterAufruf:
+    """Baut den Aufruf von ``FENSTER_SKRIPT`` für ein oder mehrere Fenster.
+
+    ``jetzt`` in Unix-Sekunden (``time.time()``). ``mitglied`` nur für Tests;
+    ohne Angabe Zeitstempel + 64 Bit Zufall.
+    """
+    liste = list(fenster_)
+    if not liste:
+        raise ValueError("fenster_aufruf: kein Fenster")
+    eigene = tuple(Fenster(f.schluessel, f.limit, f.fenster_sekunden) for f in liste)
+    if len({f.schluessel for f in eigene}) != len(eigene):
+        raise ValueError("fenster_aufruf: derselbe Schlüssel zweimal")
+    mitglied = mitglied or f"{_zahl(jetzt)}:{secrets.token_hex(8)}"
+    argumente: list[str] = [_zahl(jetzt), mitglied]
+    for f in eigene:
+        argumente += [_zahl(jetzt - f.fenster_sekunden), str(f.limit), str(f.fenster_sekunden)]
+    befehl = ("EVAL", FENSTER_SKRIPT, len(eigene), *(f.schluessel for f in eigene), *argumente)
+    return FensterAufruf(eigene, float(jetzt), mitglied, befehl)
+
+
+def _text(wert: object) -> str:
+    if isinstance(wert, bytes):
+        return wert.decode("ascii")
+    if isinstance(wert, str):
+        return wert
+    raise RateLimitFehler(ANTWORT_UNGUELTIG, f"Zeitpunkt ist {type(wert).__name__}")
+
+
+def _auswerten(aufruf: FensterAufruf, antwort: object) -> Entscheidung:
+    if not isinstance(antwort, (list, tuple)) or len(antwort) != 1 + 2 * len(aufruf.fenster):
+        raise RateLimitFehler(ANTWORT_UNGUELTIG, f"erwartet {1 + 2 * len(aufruf.fenster)} Werte")
+    eingetragen = antwort[0]
+    if eingetragen not in (0, 1) or isinstance(eingetragen, bool):
+        raise RateLimitFehler(ANTWORT_UNGUELTIG, f"eingetragen={eingetragen!r}")
+
+    treffer_liste: list[int] = []
+    volle: list[str] = []
+    verbleibend: list[int] = []
+    retry_after = 0
+    for i, f in enumerate(aufruf.fenster):
+        treffer, roh = antwort[1 + 2 * i], antwort[2 + 2 * i]
+        if not isinstance(treffer, int) or isinstance(treffer, bool) or treffer < 0:
+            raise RateLimitFehler(ANTWORT_UNGUELTIG, f"Treffer={treffer!r}")
+        text = _text(roh)
+        try:
+            aeltester = float(text) if text else None
+        except ValueError:
+            raise RateLimitFehler(ANTWORT_UNGUELTIG, f"Zeitpunkt={text!r}") from None
+        if treffer > 0 and aeltester is None:
+            raise RateLimitFehler(ANTWORT_UNGUELTIG, "Treffer ohne Zeitpunkt")
+        e = entscheide(
+            treffer_im_fenster=treffer,
+            aeltester_treffer=aeltester,
+            jetzt=aufruf.jetzt,
+            regel=Regel(f.limit, f.fenster_sekunden),
+        )
+        treffer_liste.append(treffer)
+        if not e.erlaubt:
+            volle.append(f.schluessel)
+            retry_after = max(retry_after, e.retry_after)
+        verbleibend.append(e.verbleibend)
+
+    # Das Skript und die Regel müssen zum selben Ergebnis kommen. Tun sie es
+    # nicht, rechnet das Skript mit anderen Grenzen als die App glaubt.
+    if (eingetragen == 1) == bool(volle):
+        raise RateLimitFehler(
+            ANTWORT_WIDERSPRUCH, f"eingetragen={eingetragen}, volle Fenster={volle}"
+        )
+    if eingetragen == 1:
+        return Entscheidung(
+            erlaubt=True,
+            verbleibend=min(verbleibend),
+            retry_after=0,
+            mitglied=aufruf.mitglied,
+            treffer_je_fenster=tuple(treffer_liste),
+        )
+    return Entscheidung(
+        erlaubt=False,
+        verbleibend=0,
+        retry_after=retry_after,
+        treffer_je_fenster=tuple(treffer_liste),
+        volle_fenster=tuple(volle),
+    )
+
+
+def fenster_leeren(*fenster_: FensterArt) -> tuple[str, ...]:
+    """Befehl, der Fenster ganz leert — für den Notfallweg.
+
+    Beispiel: Wer ein Passwort über den Link in der Mail neu setzt, hat sein
+    Postfach nachgewiesen; seine Fehlversuchs-Fenster dürfen ihn danach nicht
+    weiter aussperren.
+    """
+    if not fenster_:
+        raise ValueError("fenster_leeren: kein Fenster")
+    return ("DEL", *(f.schluessel for f in fenster_))
+
+
+# ---------------------------------------------------------------------------
+# Der Wächter für die App
+# ---------------------------------------------------------------------------
+
+# Ein ZCARD aus Python heraus heißt: erst zählen, dann (getrennt) eintragen.
+# Ein ZCARD im Lua-Skript (``redis.call('ZCARD'``) ist atomar und kein Fund.
+_ZCARD_IN_PYTHON = re.compile(r"\.zcard\s*\(", re.IGNORECASE)
+_ZCARD_ROH = re.compile(r"""execute_command\(\s*["']ZCARD["']""", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Fund:
+    """Eine Stelle, die am atomaren Zählen vorbeigeht."""
+
+    zeile: int
+    code: str
+    text: str
+
+
+def quelltext_funde(text: str) -> list[Fund]:
+    """Stellen im Python-Code der App, die ein Fenster selbst zählen.
+
+    Wer ``ZCARD`` aus Python aufruft, entscheidet zwischen Zählen und
+    Eintragen in Python — eine gleichzeitige Salve kommt dann durch. Die App
+    ruft das für jede Datei unter ``app/`` auf, außer für die Kopie dieses
+    Moduls, und erwartet eine leere Liste. Kommentare zählen nicht.
+    """
+    funde = []
+    for nummer, zeile in enumerate(text.splitlines(), start=1):
+        code = zeile.split("#", 1)[0]
+        if _ZCARD_IN_PYTHON.search(code) or _ZCARD_ROH.search(code):
+            funde.append(Fund(nummer, "rate_limit:nicht_atomar", zeile.strip()))
+    return funde

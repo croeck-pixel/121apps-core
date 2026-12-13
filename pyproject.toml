@@ -18,3 +18,10 @@ packages = ["apps121_core"]
 
 [tool.setuptools.package-data]
 apps121_core = ["py.typed"]
+
+# Die Redis-Tests von `rate_limit` sind async und tragen keine Markierung.
+# Ohne `asyncio_mode = "auto"` sammelt pytest sie ein, führt sie nicht aus und
+# meldet trotzdem grün.
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

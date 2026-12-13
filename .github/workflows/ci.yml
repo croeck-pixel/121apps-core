@@ -4,15 +4,27 @@ jobs:
   tests:
     name: pytest
     runs-on: ubuntu-latest
+    # `rate_limit` zählt mit einem Lua-Skript, das Redis am Stück ausführt. Ein
+    # Fake-Redis ohne Lua prüfte genau das nicht. Die Tests benutzen eigene
+    # Schlüssel und räumen sie selbst weg.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GLEICHZEITIG_TEST_REDIS_URL: redis://localhost:6379/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # Babel nur für die Tests: `rate_limit.wartezeit_text` lädt es erst beim
-      # Aufruf, das Paket selbst bleibt ohne Abhängigkeit. Ohne Babel würden
-      # genau diese Tests übersprungen statt geprüft.
-      - run: pip install pytest babel
+      # Welche Pakete und warum: tests/requirements-ci.txt (feste Versionen).
+      - run: pip install -r tests/requirements-ci.txt
       - run: python -m pytest tests/ -q
   paket:
     name: Paket baut und importiert

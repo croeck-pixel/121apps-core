@@ -42,5 +42,11 @@ Beschreibung je Modul in [`MODULE.md`](MODULE.md).
 ## Tests
 
 ```bash
+pip install -r tests/requirements-ci.txt
 python -m pytest tests/ -q
 ```
+
+Die Redis-Tests von `rate_limit` laufen gegen ein echtes Redis
+(`GLEICHZEITIG_TEST_REDIS_URL`, z. B. `redis://localhost:6379/15`). Ohne die
+Variable werden sie lokal übersprungen; in der CI scheitern sie dann. Die
+Tests leeren die Datenbank nicht, jeder räumt seine eigenen Schlüssel weg.
