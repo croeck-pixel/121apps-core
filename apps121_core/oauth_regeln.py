@@ -24,6 +24,15 @@ vier Stellen schief, und keine davon fällt im Betrieb auf:
    ist ein zweiter Zugang. Er gilt einmal und kurz.
 4. *Ausweitung des Geltungsbereichs.* Was am Ende im Token steht, darf nie
    mehr sein als das, was der Nutzer gesehen und bestätigt hat.
+
+**Dazu die offene Registrierung.** Jeder darf sich als Client eintragen und
+den Namen frei wählen. Ein Mensch, der im Zustimmungsdialog „Claude“ liest,
+glaubt dem Namen — entscheidend ist aber, wohin der Code danach geht. Deshalb
+stehen hier auch die Regeln für den Dialog (:func:`zustimmung_anzeige`: das
+Ziel groß, der Name nur als Nebenangabe und entschärft), die festen bekannten
+Ziele (:data:`BEKANNTE_ZIELE`), der Eimer für die Registrierung
+(:data:`REGISTRIERUNG_EIMER`) und wann ein nie benutzter Client wieder
+verschwindet (:func:`client_aufraeumen`).
 """
 
 from __future__ import annotations
@@ -33,10 +42,12 @@ import hashlib
 import hmac
 import re
 import secrets
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from urllib.parse import urlsplit
+from types import MappingProxyType
+from urllib.parse import SplitResult, urlsplit, urlunsplit
 
 __all__ = [
     "OAuthFehler",
@@ -50,6 +61,22 @@ __all__ = [
     "scopes_eingrenzen",
     "scope_abweichungen",
     "client_metadaten_pruefen",
+    "BEKANNTE_ZIELE",
+    "NAME_ANZEIGE_MAX",
+    "NAME_ENTFAELLT_VERWECHSLUNG",
+    "NAME_ENTFAELLT_ZEICHEN",
+    "NAME_GEKUERZT",
+    "REGISTRIERUNG_EIMER",
+    "REGISTRIERUNG_FENSTER_SEKUNDEN",
+    "REGISTRIERUNG_LIMIT",
+    "UNBENUTZT_FRIST",
+    "VERWECHSELBARE_NAMEN",
+    "ZIEL_BEKANNT",
+    "ZIEL_LOKAL",
+    "ZIEL_NICHT_GEPRUEFT",
+    "Zustimmungsanzeige",
+    "client_aufraeumen",
+    "zustimmung_anzeige",
 ]
 
 
@@ -120,42 +147,105 @@ def pruefwert_passt(*, verifier: str, challenge: str, methode: str = "S256") -> 
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
-def _normalisieren(uri: str) -> str:
-    """Kleinschreibung für Schema und Host, Standardport weg, kein Fragment."""
-    teile = urlsplit(uri.strip())
-    host = (teile.hostname or "").lower()
+def _zerlegen(uri: str) -> SplitResult:
+    """Zerlegt eine Adresse — und weist ab, was zwei Parser verschieden lesen.
+
+    Verglichen wird mit Pythons Parser, umgeleitet wird vom Browser. Wo die
+    beiden auseinandergehen, entscheidet der Browser über das Ziel:
+
+    * **Backslash** — für Browser ein ``/``, für ``urlsplit`` ein Zeichen im
+      Benutzerteil; Host und Ziel fallen auseinander.
+    * **Leer-, Steuer- und Formatzeichen** — Browser entfernen manche
+      stillschweigend (Tab, Zeilenumbruch) oder zeigen sie nicht an; eine
+      Rücksprungadresse hat keine.
+    * **Benutzerteil** (``nutzer@host``) — gehört zu keiner Rücksprungadresse.
+    * **Ungültiger Port** — ``urlsplit`` wirft erst beim Lesen von ``.port``
+      einen ``ValueError``; hier wird daraus die Absage, die der Aufrufer erwartet.
+    """
+    if any(z == "\\" or z.isspace() or unicodedata.category(z) in ("Cc", "Cf") for z in uri):
+        raise OAuthFehler(
+            "invalid_redirect_uri",
+            "redirect_uri enthält Backslash, Leer- oder Steuerzeichen",
+        )
+    teile = urlsplit(uri)
+    if "@" in teile.netloc:
+        raise OAuthFehler("invalid_redirect_uri", "redirect_uri darf keinen Benutzerteil enthalten")
+    try:
+        _ = teile.port
+    except ValueError:
+        raise OAuthFehler("invalid_redirect_uri", "redirect_uri hat einen ungültigen Port") from None
+    return teile
+
+
+def _ist_loopback(teile: SplitResult) -> bool:
+    return teile.scheme.lower() == "http" and (teile.hostname or "") in _LOOPBACK
+
+
+def _vergleichsform(teile: SplitResult, *, port_frei: bool) -> tuple[str, str, int | None, str, str]:
+    """Schema und Host klein, Standardport weg; Pfad und Query exakt."""
+    schema = teile.scheme.lower()
     port = teile.port
-    if (teile.scheme == "https" and port == 443) or (
-        teile.scheme == "http" and port == 80
-    ):
+    if port_frei or (schema == "https" and port == 443) or (schema == "http" and port == 80):
         port = None
-    ort = f"{host}:{port}" if port else host
-    return f"{teile.scheme.lower()}://{ort}{teile.path}"
+    return (schema, teile.hostname or "", port, teile.path, teile.query)
 
 
-def rueckspruch_erlaubt(vorgelegt: str, registriert: list[str]) -> bool:
-    """Ob diese Rücksprungadresse zu diesem Client gehört.
+def _mit_port(teile: SplitResult, port: int | None) -> str:
+    """Die registrierte Loopback-Adresse mit dem Port, auf dem der Client gerade lauscht."""
+    ort = teile.netloc if teile.port is None else teile.netloc[: teile.netloc.rfind(":")]
+    if port is not None:
+        ort = f"{ort}:{port}"
+    return urlunsplit((teile.scheme, ort, teile.path, teile.query, ""))
+
+
+def rueckspruch_erlaubt(vorgelegt: str, registriert: list[str]) -> str | None:
+    """Wohin zurückgeleitet wird — die **registrierte** Adresse, oder ``None``.
 
     **Exakter Vergleich nach Normalisierung — kein Präfix, kein Platzhalter.**
     Das ist die Stelle, an der OAuth am häufigsten aufgebrochen wird: Wer
     „beginnt mit" prüft, lässt `https://app.example.com.angreifer.test`
-    durch; wer `*` erlaubt, verschenkt jeden Code.
+    durch; wer `*` erlaubt, verschenkt jeden Code. Verglichen werden Schema,
+    Host, Port, Pfad **und Query**; eine abweichende Query ist eine andere
+    Adresse.
 
     Normalisiert wird trotzdem, weil sonst `https://App.Example.com/cb` und
     `https://app.example.com:443/cb` als verschieden gelten — dieselbe Adresse
     in anderer Schreibweise, und der Kunde sucht stundenlang.
 
-    Ein Fragment im vorgelegten Wert ist ein Verstoß gegen RFC 6749 §3.1.2 und
-    wird abgewiesen, nicht abgeschnitten.
+    **Loopback** (``http`` auf ``localhost``, ``127.0.0.1``, ``::1``): Der Port
+    ist frei (RFC 8252 §7.3) — ein lokaler Client lauscht auf dem Port, den das
+    System ihm gibt. Zurück kommt dann die registrierte Adresse mit dem
+    vorgelegten Port.
+
+    **Umgeleitet wird auf den Rückgabewert, nie auf die vorgelegte
+    Zeichenkette.** ``None`` ist falsch-artig wie früher ``False``;
+    ``if not rueckspruch_erlaubt(...)`` bleibt richtig.
+
+    Abgewiesen mit :class:`OAuthFehler` (``invalid_redirect_uri``): Fragment
+    (RFC 6749 §3.1.2, nicht abgeschnitten), Backslash, Leer- und
+    Steuerzeichen, Benutzerteil, ungültiger Port.
     """
     if "#" in vorgelegt:
         raise OAuthFehler(
             "invalid_redirect_uri", "redirect_uri darf kein Fragment enthalten"
         )
-    if not registriert:
-        return False
-    ziel = _normalisieren(vorgelegt)
-    return any(ziel == _normalisieren(r) for r in registriert)
+    teile = _zerlegen(vorgelegt)
+    if not registriert or not teile.hostname:
+        return None
+    lokal = _ist_loopback(teile)
+    ziel = _vergleichsform(teile, port_frei=lokal)
+    for eintrag in registriert:
+        if "#" in eintrag:
+            continue
+        try:
+            reg = _zerlegen(eintrag)
+        except OAuthFehler:
+            # Ein Eintrag, der heute nicht mehr durch die Registrierung käme, passt auf nichts.
+            continue
+        if _vergleichsform(reg, port_frei=lokal and _ist_loopback(reg)) != ziel:
+            continue
+        return _mit_port(reg, teile.port) if lokal else eintrag
+    return None
 
 
 def _ist_sicher(uri: str) -> bool:
@@ -166,9 +256,11 @@ def _ist_sicher(uri: str) -> bool:
     fremden Host wäre dagegen ein Code im Klartext über fremde Netze.
     """
     teile = urlsplit(uri)
+    if not teile.hostname:
+        return False
     if teile.scheme == "https":
         return True
-    return teile.scheme == "http" and (teile.hostname or "") in _LOOPBACK
+    return teile.scheme == "http" and teile.hostname in _LOOPBACK
 
 
 # ── Autorisierungscode ─────────────────────────────────────────────────────
@@ -327,6 +419,7 @@ def client_metadaten_pruefen(metadaten: dict) -> dict:
             raise OAuthFehler(
                 "invalid_redirect_uri", f"Fragment in {uri!r} (RFC 6749 §3.1.2)"
             )
+        _zerlegen(uri.strip())
         if not _ist_sicher(uri):
             raise OAuthFehler(
                 "invalid_redirect_uri",
@@ -360,3 +453,157 @@ def client_metadaten_pruefen(metadaten: dict) -> dict:
         # Geheimnis in einer Desktop-Anwendung ist keines.
         "token_endpoint_auth_method": "none",
     }
+
+
+# ── Zustimmungsdialog ──────────────────────────────────────────────────────
+#
+# Der Name eines Clients ist frei gewählt; die Rücksprungadresse ist das, was
+# zählt — dorthin geht der Code. Der Dialog zeigt deshalb das Ziel als
+# Hauptangabe und den Namen nur als Nebenangabe.
+
+#: Ziel-Hosts, die als „bekannt“ gekennzeichnet werden, mit dem Namen, der dann
+#: statt des selbst gewählten erscheint. Exakter Host über HTTPS, keine
+#: Subdomains. Fest im Code, nicht je App einstellbar — eine Erweiterung ist
+#: eine Entscheidung für die ganze Flotte.
+BEKANNTE_ZIELE: Mapping[str, str] = MappingProxyType(
+    {
+        "claude.ai": "Claude",
+        "claude.com": "Claude",
+    }
+)
+
+#: Das Ziel steht in :data:`BEKANNTE_ZIELE`.
+ZIEL_BEKANNT = "bekannt"
+#: Loopback: ein Programm auf dem Gerät der Person — welches, weiß der Server nicht.
+ZIEL_LOKAL = "lokal"
+#: Alles andere. Der Dialog sagt das ausdrücklich.
+ZIEL_NICHT_GEPRUEFT = "nicht_geprueft"
+
+#: Länger wird ein selbst gewählter Name im Dialog nicht gezeigt.
+NAME_ANZEIGE_MAX = 40
+
+#: Namen, die ein Client mit unbekanntem Ziel nicht tragen darf. Verglichen
+#: wird über ein Skelett (Groß/klein, Akzente, Ziffern statt Buchstaben).
+#: Trägt er einen trotzdem, entfällt der Name im Dialog — das Ziel bleibt.
+VERWECHSELBARE_NAMEN: frozenset[str] = frozenset(
+    {"claude", "anthropic", "chatgpt", "openai", "gemini", "google", "microsoft", "copilot", "apple"}
+)
+
+#: Zeichen außer lateinischen Buchstaben und Ziffern, die ein Name tragen darf.
+_NAME_ZEICHEN = frozenset(" -._()/+&'")
+
+_AEHNLICH = str.maketrans(
+    {"0": "o", "1": "l", "i": "l", "|": "l", "!": "l", "3": "e", "4": "a", "5": "s", "$": "s", "@": "a", "7": "t", "8": "b"}
+)
+
+#: Codes in :attr:`Zustimmungsanzeige.name_hinweis` — für die App, nie als Text für Menschen.
+NAME_ENTFAELLT_ZEICHEN = "oauth:name_zeichen"
+NAME_ENTFAELLT_VERWECHSLUNG = "oauth:name_verwechselbar"
+NAME_GEKUERZT = "oauth:name_gekuerzt"
+
+
+@dataclass(frozen=True, slots=True)
+class Zustimmungsanzeige:
+    """Was der Zustimmungsdialog zeigen MUSS."""
+
+    #: Der Host, an den der Code geht (ASCII; internationalisierte Namen als
+    #: ``xn--…``). Die Hauptangabe des Dialogs.
+    ziel: str
+    #: :data:`ZIEL_BEKANNT`, :data:`ZIEL_LOKAL` oder :data:`ZIEL_NICHT_GEPRUEFT`.
+    ziel_status: str
+    #: Der Name aus :data:`BEKANNTE_ZIELE`, wenn das Ziel bekannt ist.
+    ziel_name: str | None
+    #: Der selbst gewählte Name, entschärft — oder ``None``, wenn er entfällt.
+    #: Nur als Nebenangabe zeigen, nie als Überschrift.
+    name: str | None
+    #: Warum der Name fehlt oder gekürzt ist (``oauth:…``), sonst ``None``.
+    name_hinweis: str | None
+
+
+def _skelett(text: str) -> str:
+    zerlegt = unicodedata.normalize("NFKD", text).casefold()
+    ohne_akzente = "".join(z for z in zerlegt if not unicodedata.combining(z))
+    angeglichen = ohne_akzente.translate(_AEHNLICH).replace("rn", "m").replace("vv", "w")
+    return "".join(z for z in angeglichen if z.isalnum())
+
+
+def _erlaubtes_namenszeichen(zeichen: str) -> bool:
+    if zeichen in _NAME_ZEICHEN or zeichen in "0123456789":
+        return True
+    return zeichen.isalpha() and unicodedata.name(zeichen, "").startswith("LATIN ")
+
+
+def _ascii_host(host: str) -> str:
+    if host.isascii():
+        return host
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise OAuthFehler("invalid_redirect_uri", "Host der redirect_uri ist nicht darstellbar") from None
+
+
+def zustimmung_anzeige(*, client_name: str, redirect_uri: str) -> Zustimmungsanzeige:
+    """Was der Dialog zeigt, bevor eine Person einem Client Zugang gibt.
+
+    ``redirect_uri`` ist die Adresse, die :func:`rueckspruch_erlaubt`
+    zurückgegeben hat. **Hauptangabe ist ihr Host** — dorthin geht der Code.
+    Ist er bekannt, erscheint der Name aus :data:`BEKANNTE_ZIELE`, und der
+    selbst gewählte entfällt. Sonst wird der selbst gewählte Name entschärft:
+    NFKC, Leerraum zusammengefasst, nur lateinische Buchstaben, Ziffern und
+    wenige Satzzeichen (sonst entfällt er — ein kyrillisches „а“ sieht aus wie
+    ein lateinisches), nie ein Name, der wie einer aus
+    :data:`VERWECHSELBARE_NAMEN` aussieht, höchstens :data:`NAME_ANZEIGE_MAX`
+    Zeichen.
+    """
+    teile = _zerlegen(redirect_uri)
+    if not teile.hostname:
+        raise OAuthFehler("invalid_redirect_uri", "redirect_uri ohne Host")
+    ziel = _ascii_host(teile.hostname)
+    if ziel in BEKANNTE_ZIELE and teile.scheme.lower() == "https":
+        return Zustimmungsanzeige(ziel, ZIEL_BEKANNT, BEKANNTE_ZIELE[ziel], None, None)
+    status = ZIEL_LOKAL if _ist_loopback(teile) else ZIEL_NICHT_GEPRUEFT
+
+    name = " ".join(unicodedata.normalize("NFKC", client_name).split())
+    if not name:
+        return Zustimmungsanzeige(ziel, status, None, None, None)
+    if not all(_erlaubtes_namenszeichen(z) for z in name):
+        return Zustimmungsanzeige(ziel, status, None, None, NAME_ENTFAELLT_ZEICHEN)
+    skelett = _skelett(name)
+    if any(_skelett(geschuetzt) in skelett for geschuetzt in VERWECHSELBARE_NAMEN):
+        return Zustimmungsanzeige(ziel, status, None, None, NAME_ENTFAELLT_VERWECHSLUNG)
+    if len(name) > NAME_ANZEIGE_MAX:
+        gekuerzt = name[: NAME_ANZEIGE_MAX - 1].rstrip() + "…"
+        return Zustimmungsanzeige(ziel, status, None, gekuerzt, NAME_GEKUERZT)
+    return Zustimmungsanzeige(ziel, status, None, name, None)
+
+
+# ── Grenzen der offenen Registrierung ──────────────────────────────────────
+
+#: Name des Eimers für die Registrierung (RFC 7591) in ``rate_limit.LIMITS``,
+#: gezählt je ``besucher_adresse.Besucher.herkunft``. Die Zählung macht
+#: ``rate_limit``; hier stehen nur Name und Werte.
+REGISTRIERUNG_EIMER = "oauth_registrierung"
+#: Registrierungen je Herkunft im Fenster. Großzügig, weil eine Plattform für
+#: alle ihre Nutzer aus wenigen Adressen registriert; eng genug, dass niemand
+#: die Client-Tabelle in einer Stunde füllt.
+REGISTRIERUNG_LIMIT = 20
+REGISTRIERUNG_FENSTER_SEKUNDEN = 3600
+
+#: Ein Client, über den nie ein Code ausgestellt wurde, verschwindet nach
+#: dieser Frist. Die Registrierung ist offen; ohne Aufräumen ist sie ein
+#: Speicher-Endpunkt für jeden. Ein echter Client registriert sich neu.
+UNBENUTZT_FRIST = timedelta(days=7)
+
+
+def client_aufraeumen(*, angelegt: datetime, zuletzt_benutzt: datetime | None, jetzt: datetime) -> bool:
+    """Ob ein Client gelöscht wird: nie benutzt und mindestens :data:`UNBENUTZT_FRIST` alt.
+
+    „Benutzt“ heißt: Über ihn wurde mindestens einmal ein Code ausgestellt —
+    die App setzt ``zuletzt_benutzt`` dann. Ein benutzter Client wird hier nie
+    aufgeräumt; seine Freigaben widerruft die Person selbst.
+    """
+    if angelegt.tzinfo is None or jetzt.tzinfo is None or (
+        zuletzt_benutzt is not None and zuletzt_benutzt.tzinfo is None
+    ):
+        raise ValueError("oauth:zeit_ohne_zone")
+    return zuletzt_benutzt is None and jetzt - angelegt >= UNBENUTZT_FRIST

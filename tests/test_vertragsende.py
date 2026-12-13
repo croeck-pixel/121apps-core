@@ -187,8 +187,21 @@ def test_vertrag_ohne_zeitzone_oder_mit_umfang_alle_fliegt_auf():
 
 
 def _eine(v, **kw):
+    """Eine Erklärung aus der Sitzung des Vertragspartners.
+
+    ``entscheide`` setzt ohne Nachweis nichts um; was ohne Sitzung geschieht,
+    prüft ``tests/test_vertragsende_nachweis.py``. Hier geht es um Fristen und
+    Zeitpunkte, also um die Schritte selbst.
+    """
     z = ordne_zu(email="kunde@example.com", umfang=Umfang.ALL, rechnungsnummer=None, kandidaten=[v])
-    werte = dict(art=Art.ORDINARY, zeitpunkt=Zeitpunkt.EARLIEST, wunschdatum=None, zuordnung=z, eingang=EINGANG)
+    werte = dict(
+        art=Art.ORDINARY,
+        zeitpunkt=Zeitpunkt.EARLIEST,
+        wunschdatum=None,
+        zuordnung=z,
+        eingang=EINGANG,
+        sitzung_adressen={"kunde@example.com"},
+    )
     werte.update(kw)
     return entscheide(**werte)
 

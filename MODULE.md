@@ -15,14 +15,15 @@
 | [`text_schnitt.py`](text_schnitt.py) | Wie ein Dokument in durchsuchbare Abschnitte zerfällt |
 | [`embedding_modelle.py`](embedding_modelle.py) | Welches Embedding-Modell welche Vektorbreite hat — und ob die Zahl gemessen ist |
 | [`api_schluessel.py`](api_schluessel.py) | Format, Prüfung und Geltungsbereiche der Kunden-API-Schlüssel (Fleet-Spec §2) |
-| [`oauth_regeln.py`](oauth_regeln.py) | OAuth 2.1 + PKCE + Dynamic Client Registration für MCP-Connectors (Fleet-Spec §4.2); `scope_abweichungen` — Schlüssel und OAuth kennen dieselben Scopes, Abweichung nur begründet (Fleet-Spec §2.3) |
+| [`oauth_regeln.py`](oauth_regeln.py) | OAuth 2.1 + PKCE + Dynamic Client Registration für MCP-Connectors (Fleet-Spec §4.2); `scope_abweichungen` — Schlüssel und OAuth kennen dieselben Scopes, Abweichung nur begründet (Fleet-Spec §2.3); `rueckspruch_erlaubt` gibt die **registrierte** Adresse zurück (oder `None`) — umgeleitet wird auf sie, nie auf die vorgelegte Zeichenkette —, vergleicht auch die Query exakt und weist Backslash, Leer-, Steuer- und Formatzeichen, Benutzerteil und ungültigen Port ab; Loopback mit freiem Port (RFC 8252). Für den Zustimmungsdialog `zustimmung_anzeige` (Ziel-Host als Hauptangabe, `BEKANNTE_ZIELE` fest im Code, der selbst gewählte Name entschärft oder entfallen), für die offene Registrierung `REGISTRIERUNG_EIMER` und `client_aufraeumen` (nie benutzt, sieben Tage) |
 | [`teilen_link.py`](teilen_link.py) | Teilen-Links ohne Login: Token, Ablauf, Widerruf, Verlängern; optional an eine Mail-Adresse gebunden (Code + Gerätefreigabe) ([Spec](../../docs/FLEET_SHARED_VIEWS_SPEC.md)) |
 | [`ordner.py`](ordner.py) | Ordner: Kardinalität, Entfernen-Entscheidung, Löschfolgen, Wurzelansicht, Rechte — auch je Ordner in der Antwort (`darf_verwalten`) ([Spec](../../docs/FLEET_FOLDERS_SPEC.md)) |
 | [`platzhalter.py`](platzhalter.py) | Dass `{count}` eine Übersetzung überlebt — mechanisch, nicht per Prompt-Bitte |
-| [`rate_limit.py`](rate_limit.py) | Wie oft dieselbe Herkunft einen Auth-Endpunkt aufrufen darf — und die Meldung dazu (`wartezeit_text`: „50 Minuten" statt „3000 Sekunden", `MELDUNG_TEXTE` in elf Sprachen) |
+| [`rate_limit.py`](rate_limit.py) | Wie oft dieselbe Herkunft einen Auth-Endpunkt aufrufen darf — und die Meldung dazu (`wartezeit_text`: „50 Minuten" statt „3000 Sekunden", `MELDUNG_TEXTE` in elf Sprachen). Prüfen und Eintragen in **einem** Lua-Skript über beliebig viele Fenster (`fenster_aufruf` → `auswerten`, `freigabe`, `fenster_leeren`): Zwischen Zählen und Eintragen kommt keine zweite Anfrage durch, und ein Versuch zählt in allen Fenstern oder in keinem. IPv6 zählt als `/64`. Wächter `quelltext_funde` (`ZCARD` aus Python) |
 | [`support_zugriff.py`](support_zugriff.py) | Wann der Plattform-Support ein Konto öffnen darf: Einwilligung, Anfrage, Frist, Widerruf, Sitzungsende ([Spec](../../docs/FLEET_SUPPORT_ZUGRIFF_SPEC.md)) |
 | [`zugangs_token.py`](zugangs_token.py) | Woher das Access-Token einer Anfrage kommt — eine Antwort für Auth-Dependency UND Write-Guard ([FLEET_ADMIN_SPEC §2.2](../../docs/FLEET_ADMIN_SPEC.md)) |
-| [`vertragsende.py`](vertragsende.py) | Kündigen (§312k) und Widerrufen (§356a) ohne Anmeldung: Vollständigkeit, Zuordnung ohne Kundenliste, Vertragsende, Widerrufsfrist (§187/§193, Höchstfrist), Erstattung, Rücknahme, Aufbewahrung ([Spec](../../docs/FLEET_VERTRAGSENDE_SPEC.md)) |
+| [`vertragsende.py`](vertragsende.py) | Kündigen (§312k) und Widerrufen (§356a) ohne Anmeldung: Vollständigkeit, Zuordnung ohne Kundenliste, Vertragsende, Widerrufsfrist (§187/§193, Höchstfrist), Erstattung, Rücknahme, Aufbewahrung; **Umsetzung nur mit Nachweis** — Sitzung des Vertragspartners oder Klick auf den Link an die hinterlegte Adresse (`Nachweis`, `Entscheidung.vorgesehen`, `nach_bestaetigung`, `ohne_bestaetigung`), ohne Sitzung nie Erstattung von selbst (`Massnahme.END_NOW`), Freitext nicht in Mails ohne Nachweis ([Spec](../../docs/FLEET_VERTRAGSENDE_SPEC.md), [Umstieg](#vertragsendepy--umsetzung-nur-mit-nachweis)) |
+| [`webhook_ziel.py`](webhook_ziel.py) | Jeder Abruf einer Adresse, die ein Kunde bestimmt (Webhook, Bild, Feed, Verbindungstest): prüfen, **einmal** auflösen, mit der geprüften IP verbinden, keiner Weiterleitung folgen, Antwortgröße und Gesamtfrist begrenzen — ohne Schalter, der das abstellt; `quelltext_funde` findet in der App die Abrufe, die daran vorbeigehen ([warum](#webhook_zielpy--wohin-ein-webhook-gehen-darf)) |
 | [`einladung_zugang.py`](einladung_zugang.py) | Einladung der Verwaltung: Geschenk (Tarif von Hand), Rabatt 1–100 % als Einmal-Gutschein, KI-Kontingent, Ende eines Tarifs von Hand; was nach einem befristeten Rabatt passiert (Starttarif, bezahlt mit Karte vorab, Karte bis zum Ende; Privatkunden nur monatlich) ([FLEET_ADMIN_SPEC §6.3](../../docs/FLEET_ADMIN_SPEC.md), [FLEET_CODES_SPEC §4.12](../../docs/FLEET_CODES_SPEC.md)) |
 | [`gutschein_vorwarnung.py`](gutschein_vorwarnung.py) | Vorwarnung vor der ersten vollen Rechnung ([FLEET_CODES_SPEC §4.9](../../docs/FLEET_CODES_SPEC.md)) — Nachbar, den der `einladung_zugang`-Testsatz gegenprüft (`ERINNERUNG_TAGE == VORLAUF_TAGE`) |
 | [`plan_freigabe.py`](plan_freigabe.py) | Welcher Tarif freischaltet, ob ein Webhook einen Tarif von Hand anfassen darf, wann die Kasse zahlen lässt (Nachbar von `einladung_zugang`) |
@@ -207,11 +208,18 @@ hier.
 ### Was hier steht und was nicht
 
 Das Modul spricht **weder mit Redis noch mit FastAPI** und kennt die i18n der
-App nicht — die Apps benutzen synchrone und asynchrone Redis-Clients,
-verschiedene IP-Helfer und verschiedene i18n. Hier steht nur, was flottenweit
-gleich sein muss: die Grenzen (`LIMITS`), die Schlüsselform (`schluessel`) und
-die Entscheidung (`entscheide`). Das Zähl-Rezept steht als `REDIS_REZEPT` im
-Modul; die drei Redis-Aufrufe schreibt jede App in ihrem eigenen Stil.
+App nicht — die Apps benutzen synchrone und asynchrone Redis-Clients und
+verschiedene i18n. Hier steht, was flottenweit gleich sein muss: die Grenzen
+(`LIMITS`), die Schlüsselform (`schluessel`), das Skript (`FENSTER_SKRIPT`),
+seine Argumente (`fenster_aufruf`) und die Auswertung seiner Antwort
+(`FensterAufruf.auswerten`). Ausgeführt wird in der App:
+`r.execute_command(*aufruf.befehl)` geht mit jedem Client gleich.
+
+Woher eine Anfrage kommt, entscheidet dieses Modul nicht — es liest keine
+Kopfzeilen. Die Herkunft ermittelt die App (`besucher_adresse`,
+`Besucher.herkunft`). `schluessel` fasst eine IPv6-Adresse trotzdem selbst auf
+ihr `/64` zusammen, für Aufrufer, die eine Adresse aus einer anderen Quelle
+übergeben.
 
 `LIMITS` führt neben den Auth-Endpunkten auch den Bestätigungscode aus der Mail
 — mit **zwei** Grenzen, weil sechs Ziffern ein kleiner Raum sind: `email_code`
@@ -243,19 +251,24 @@ keine Meldung. Nur Sekunden und Minuten, keine Stunden: das größte Fenster in
 ### Benutzung
 
 ```python
-from app.utils.fleet.rate_limit import entscheide, regel_fuer, schluessel
+from apps121_core import rate_limit as rl
 
-regel = regel_fuer("passwort_vergessen")
-key = schluessel("passwort_vergessen", ip)
+aufruf = rl.fenster_aufruf(
+    # Bestätigungscode: je Herkunft UND je Ziel-Adresse (als Hash), gemeinsam atomar
+    [rl.fenster("email_code", herkunft), rl.fenster("email_code_adresse", adresse_hash)],
+    jetzt=time.time(),
+)
+entscheidung = aufruf.auswerten(await redis.execute_command(*aufruf.befehl))
+if not entscheidung.erlaubt:
+    raise HTTPException(429, detail=..., headers={"Retry-After": str(entscheidung.retry_after)})
 
-# 1. Abgelaufenes weg, dann zählen (eine Pipeline)
-# 2. entscheide(...)
-e = entscheide(treffer_im_fenster=anzahl, aeltester_treffer=aeltester,
-               jetzt=time.time(), regel=regel)
-if not e.erlaubt:
-    raise HTTPException(429, detail=..., headers={"Retry-After": str(e.retry_after)})
-# 3. nur jetzt nachtragen: ZADD + EXPIRE
+# Nur Fehlschläge zählen lassen: vorher belegen, nach Erfolg freigeben
+await redis.execute_command(*aufruf.freigabe())
 ```
+
+`fenster_leeren(*fenster)` liefert den `DEL`-Befehl für einen Notfall- oder
+Verwaltungsweg. `entscheide` bleibt als reine Entscheidung über einen schon
+gezählten Stand; das Zählen selbst gehört in das Skript.
 
 ### Zwei Fallen
 
@@ -267,6 +280,34 @@ verlängert mit jedem Klick auf „nochmal senden" die eigene Sperre — und
 Limiter, der bei Störung sperrt, macht aus einem Redis-Ausfall einen
 Totalausfall der Anmeldung. Ohne das laute Log maskiert das Durchlassen
 zuverlässig den eigentlichen Ausfall (Regel #7).
+
+### Prüfen und Eintragen sind ein Schritt
+
+Ein Limiter, der erst zählt (`ZCARD`) und dann einträgt (`ZADD`), lässt bei
+gleichzeitigen Anfragen alle durch, die zwischen den beiden Befehlen ankommen.
+Bei Anmeldung, Codes und Versand ist genau das der Fall, der zählt.
+`FENSTER_SKRIPT` räumt Abgelaufenes weg, zählt und trägt **nur** ein, wenn in
+jedem übergebenen Fenster Platz ist — am Stück, in Redis.
+
+- **Zwei Fenster (kurz + Tag) nacheinander geprüft:** das erste trägt ein, das
+  zweite weist ab — der Versuch zählt trotzdem. Das Skript trägt in alle
+  Fenster ein oder in keines.
+- **IPv6:** Jeder Anschluss hat ein `/64`; je Adresse gezählt, ist die Grenze
+  keine. `schluessel()` fasst auf `/64` zusammen (Schlüssel ändern damit
+  einmalig ihre Form — vorhandene Fenster beginnen nach dem Umstieg neu).
+- **Alle Schlüssel eines Aufrufs liegen auf demselben Redis** (in einem
+  Cluster: gleicher Hash-Slot).
+
+**Wächter für die App.** `rate_limit.quelltext_funde(text)` meldet
+`rate_limit:nicht_atomar` für `.zcard(` und `execute_command("ZCARD", …)` im
+Python-Code (nicht in Lua-Zeichenketten, nicht in Kommentaren). Erwartung:
+leere Liste.
+
+**Gegenprobe.** `tests/test_rate_limit_fenster.py` prüft Schlüssel, Argumente
+und Auswertung als reine Funktionen und das Skript gegen ein echtes Redis
+(`GLEICHZEITIG_TEST_REDIS_URL`; in der CI der Redis-Dienst des Test-Jobs, ohne
+Redis scheitert der Lauf dort laut): 50 gleichzeitige Aufrufe gegen „3 je
+Stunde“ lassen genau drei durch.
 
 ## `geo_country` — warum es das gibt
 
@@ -507,7 +548,8 @@ from oauth_regeln import (
 client = client_metadaten_pruefen(await request.json())
 
 # /oauth/authorize — vor dem Zustimmungsdialog.
-if not rueckspruch_erlaubt(params.redirect_uri, client.redirect_uris):
+ziel = rueckspruch_erlaubt(params.redirect_uri, client.redirect_uris)  # OAuthFehler → Fehlerseite
+if ziel is None:
     return fehlerseite()          # NICHT dorthin zurückleiten
 bereiche = scopes_eingrenzen(angefragt=..., erlaubt=..., zugestimmt=...)
 code = code_erzeugen()            # gespeichert wird nur code.hash
@@ -570,6 +612,94 @@ Freibrief stehen.
 **Das Erneuern (`refresh_token`-Grant) steht nicht hier**, sondern folgt
 [`refresh_rotation`](#refresh_rotation--warum-es-das-gibt): Karenz 60 s,
 Zeilensperre, Widerruf aller Zugangstoken der Freigabe (Fleet-Spec §4.2).
+
+### Die Rücksprungadresse: zwei Parser, ein Ziel
+
+Verglichen wird mit Pythons `urlsplit`, umgeleitet wird vom Browser. Wo die
+beiden eine Adresse verschieden lesen, entscheidet der Browser — also wird
+alles abgewiesen, was sie verschieden lesen könnten:
+
+| Schreibweise | Warum |
+|---|---|
+| Backslash | für Browser ein `/`, für `urlsplit` Teil des Benutzerteils — Host und Ziel fallen auseinander |
+| Leer-, Steuer-, Formatzeichen (Tab am Ende, Null-Breite, Richtungswechsel) | Browser entfernen manche stillschweigend; eine Adresse hat keine |
+| Benutzerteil `nutzer@host` | gehört zu keiner Rücksprungadresse |
+| ungültiger Port | `OAuthFehler` statt eines `ValueError` aus `teile.port` |
+| andere Query | eine andere Adresse — RFC 9700 verlangt exakten Vergleich |
+
+**`rueckspruch_erlaubt` gibt die registrierte Zeichenkette zurück, umgeleitet
+wird auf sie.** Bei Loopback (`http` auf `localhost`/`127.0.0.1`/`::1`) ist der
+Port frei (RFC 8252 §7.3), zurück kommt die registrierte Adresse mit dem
+vorgelegten Port. `None` ist falsch-artig; `if not rueckspruch_erlaubt(...)`
+bleibt richtig.
+
+```python
+ziel = rueckspruch_erlaubt(params.redirect_uri, client.redirect_uris)   # OAuthFehler → Fehlerseite
+if ziel is None:
+    return fehlerseite()                      # NICHT dorthin zurückleiten
+code_zeile.redirect_uri = ziel                # gespeichert wird das Ziel, nicht die Eingabe
+...
+return RedirectResponse(f"{ziel}{'&' if '?' in ziel else '?'}{urlencode({'code': ..., 'state': ...})}")
+```
+
+### Der Zustimmungsdialog: das Ziel, nicht der Name
+
+Die Registrierung ist offen; jeder trägt sich mit jedem Namen ein. Ein Mensch
+glaubt dem Namen — der Code geht aber an den Host der Rücksprungadresse.
+
+```python
+a = zustimmung_anzeige(client_name=client.name, redirect_uri=ziel)
+# a.ziel         "claude.ai" | "werkzeug.example" | "127.0.0.1" — Hauptangabe, groß
+# a.ziel_status  "bekannt" | "lokal" | "nicht_geprueft"
+# a.ziel_name    "Claude" nur bei bekanntem Ziel
+# a.name         selbst gewählter Name, entschärft — oder None
+# a.name_hinweis "oauth:name_zeichen" | "oauth:name_verwechselbar" | "oauth:name_gekuerzt" | None
+```
+
+**Was die Zustimmungsseite der App daraus zeigen MUSS:**
+
+1. **Überschrift ist das Ziel:** „Zugang für **{ziel}**“ — `ziel` unverändert,
+   als Text (nie als Link, nie gekürzt, nie per CSS abgeschnitten; lieber
+   umbrechen). Bei `bekannt` dazu `ziel_name` („Claude“).
+2. **Status sichtbar und übersetzt:**
+   - `bekannt` → neutraler Hinweis „bekanntes Ziel“;
+   - `lokal` → „ein Programm auf diesem Gerät“ — welches, kann der Server nicht wissen;
+   - `nicht_geprueft` → deutlicher Warnhinweis „Dieses Ziel ist nicht geprüft. Gib den Zugang nur frei, wenn du es selbst eingerichtet hast.“
+3. **Name nur als Nebenangabe:** „nennt sich „{name}““ in kleinerer Schrift
+   unter dem Ziel, nur wenn `name` nicht `None` ist. Ist er `None` und
+   `name_hinweis` gesetzt, eine Zeile „Der angegebene Name wird nicht
+   angezeigt“ (`oauth:name_verwechselbar` darf ergänzen: „… weil er einem
+   bekannten Dienst ähnelt“). Nie den rohen `client_name` rendern.
+4. **Geltungsbereiche** wie bisher, darunter die Knöpfe; „Ablehnen“ ist gleich
+   groß wie „Erlauben“, keiner ist vorausgewählt.
+5. Alle Texte über i18n (alle Sprachen der App), Du-Form.
+
+Fallen: Das Ziel aus dem **vorgelegten** `redirect_uri` lesen statt aus dem
+Rückgabewert von `rueckspruch_erlaubt`; den Namen als Überschrift lassen und
+das Ziel klein darunter; `ziel` als `<a href>` setzen.
+
+### Grenzen der offenen Registrierung
+
+`REGISTRIERUNG_EIMER = "oauth_registrierung"`, `REGISTRIERUNG_LIMIT = 20`,
+`REGISTRIERUNG_FENSTER_SEKUNDEN = 3600` — gezählt je Herkunft
+(`besucher_adresse.Besucher.herkunft`) über `rate_limit`. In `rate_limit.LIMITS`
+steht der Eimer nicht; das Fenster entsteht aus den Werten hier:
+`rate_limit.Fenster(rate_limit.schluessel(REGISTRIERUNG_EIMER, herkunft),
+REGISTRIERUNG_LIMIT, REGISTRIERUNG_FENSTER_SEKUNDEN)`, gezählt mit
+`fenster_aufruf`. Großzügig, weil eine Plattform wie claude.ai für alle ihre
+Nutzer aus wenigen Adressen registriert.
+
+`client_aufraeumen(angelegt=…, zuletzt_benutzt=…, jetzt=…)` ist wahr für einen
+Client, über den nie ein Code ausgestellt wurde und der mindestens
+`UNBENUTZT_FRIST` (7 Tage) alt ist. Die App setzt `zuletzt_benutzt` beim
+Ausstellen eines Codes und räumt in einem täglichen Beat-Task mit Redis-Lock
+auf; ein benutzter Client wird nie aufgeräumt.
+
+### Gegenprobe
+
+`tests/test_oauth_haertung.py` prüft Rücksprungadresse, Loopback,
+Registrierung, Dialog, Grenzen und Aufräumen — je Teilregel einzeln, sodass
+jede abgeschwächte Regel mindestens einen Test rot färbt.
 
 ## `teilen_link` — Verlängern und Bindung an eine Mail-Adresse
 
@@ -694,13 +824,19 @@ darin, **dass** wir die Adresse aufrufen, nicht darin, was zurückkommt:
 | `localhost:8000/api/admin/…` | die eigene Verwaltung, von innen, ohne Anmeldung davor |
 | `db:5432` | Portscan über Antwortzeiten, gratis |
 
-| Funktion | Entscheidet |
+| Funktion | Was sie tut |
 |---|---|
-| `pruefen(url, …)` | Schema, Zugangsdaten in der URL, Länge, und dann jede aufgelöste Adresse |
-| `adresse_pruefen(host, …)` | ob **jede** IP hinter dem Namen öffentlich ist |
+| `pruefen(url, …)` | beim **Anlegen**: Schema, Zugangsdaten in der URL, Länge, Port, und dann jede aufgelöste Adresse |
+| `aufloesen(url, …)` → `Ziel` | dasselbe — und gibt die geprüften IPs zurück. Verbunden wird nur mit ihnen |
+| `abrufen(url, …)` → `Antwort` | prüft, löst **einmal** auf und ruft genau dort ab: keine Weiterleitung, Größengrenze, Gesamtfrist |
+| `abrufen_async`, `aufloesen_async` | dasselbe aus `async def` (läuft in einem Faden, der Event-Loop bleibt frei) |
+| `httpx_anfrage(ziel)` + `Deckel` | dieselbe Regel für Apps, die mit ihrem eigenen `httpx`-Client abrufen |
+| `verbindung_oeffnen(host, port)` | eine TCP-Verbindung zu einer geprüften Adresse — SMTP-Test, IMAP, alles ohne HTTP |
+| `host_aufloesen(host)` / `adresse_pruefen(host)` | ob **jede** IP hinter dem Namen öffentlich ist (mit bzw. ohne Ergebnis) |
 | `nicht_erreichbar_von_aussen(ip)` | ob eine einzelne IP nur von innen erreichbar ist |
+| `quelltext_funde(text)` | der Wächter für die App: Abrufe, die am Baustein vorbeigehen |
 
-Fünf Fallen, die das Modul für alle Apps auf einmal schliesst:
+Fünf Fallen bei der Adresse, die das Modul für alle Apps auf einmal schliesst:
 
 1. **Nur die erste aufgelöste Adresse prüfen.** Ein Name darf auf mehrere IPs
    zeigen. Wer eine öffentliche und eine private hinterlegt, kommt spätestens
@@ -730,10 +866,222 @@ Abruf einer nutzergesetzten URL. Schema und Port legt der Aufrufer darüber —
 das unterscheidet sich je Pfad zu Recht, die Frage „ist diese IP von außen
 erreichbar" nicht.
 
-Fehlercodes sind Maschinencodes (Regel #23): `webhook:scheme_not_allowed`,
-`webhook:host_missing`, `webhook:credentials_in_url`, `webhook:url_too_long`,
-`webhook:host_unresolvable`, `webhook:host_not_public`. Die Sätze dazu gehören
-in die Sprachdateien der App — in **allen** Sprachen (Regel #7).
+Fehlercodes sind Maschinencodes (Regel #23). **Die Adresse taugt nicht**
+(`ZielFehler` — dem Kunden melden, nicht erneut zustellen):
+`webhook:scheme_not_allowed`, `webhook:host_missing`,
+`webhook:credentials_in_url`, `webhook:url_too_long`, `webhook:port_invalid`,
+`webhook:port_not_allowed`, `webhook:host_unresolvable`,
+`webhook:host_not_public`. **Der Abruf ist gescheitert** (`AbrufFehler` — nach
+dem Wiederholungsmuster erneut versuchen): `webhook:connect_failed`,
+`webhook:tls_failed`, `webhook:timeout`, `webhook:response_too_large`,
+`webhook:protocol_error`. Die Sätze dazu gehören in die Sprachdateien der App —
+in **allen** Sprachen (Regel #7).
+
+### Prüfen allein reicht nicht — verbunden wird mit der geprüften Adresse
+
+Wer nach `pruefen` mit dem eigenen Client der App abruft, lässt fünf weitere
+Fallen offen, die mit der Adressregel nichts zu tun haben:
+
+6. **Zweimal auflösen.** `pruefen(url)`, dann `httpx.post(url)`: Der Client
+   löst den Namen ein zweites Mal auf. Wer den DNS-Eintrag hält, lässt die
+   erste Antwort öffentlich und die zweite intern ausfallen — die Prüfung war
+   zufrieden, verbunden wird nach innen. `aufloesen` löst **einmal** auf und
+   gibt die geprüften IPs zurück; verbunden wird nur mit ihnen, und TLS prüft
+   das Zertifikat trotzdem gegen den **Namen**.
+7. **Einer Weiterleitung folgen.** Die erste Adresse ist geprüft, die Antwort
+   kommt von der zweiten. `abrufen` folgt nie; `Antwort.weiterleitung` zeigt
+   nur, wohin es gegangen wäre. Ein 3xx ist ein Zustellfehler.
+8. **Unbegrenzt lesen, unbegrenzt warten.** Eine Antwort ohne Ende füllt den
+   Speicher des Workers; eine Frist je Lesevorgang hält niemanden auf, der alle
+   neun Sekunden ein Byte schickt. `hoechstgroesse` (Vorgabe 1 MiB) und
+   `frist_s` (Vorgabe 10 s, für den **ganzen** Abruf) sind Konstanten an der
+   Aufrufstelle, nie ein Wert aus der Datenbank.
+9. **Eine halbe Antwort für eine ganze halten.** Legt der Empfänger vor der
+   angekündigten Länge auf, ist das `webhook:protocol_error`, kein Erfolg.
+10. **Ein Schalter.** `verify=False` „für den Kunden mit dem
+    selbst unterschriebenen Zertifikat“, „interne Adressen erlauben“ für die
+    eigene Testumgebung: Was es gibt, schaltet irgendwann ein Feld in einer
+    Tabelle ein. Der Baustein hat keinen — ein Test hält die Signaturen fest.
+
+#### Benutzung
+
+```python
+from apps121_core import webhook_ziel
+
+# Im Worker:
+try:
+    antwort = webhook_ziel.abrufen(
+        abo.url, methode="POST", koerper=rumpf,
+        kopfzeilen={"Content-Type": "application/json", "X-App-Signature": signatur},
+    )
+except webhook_ziel.ZielFehler as fehler:    # Adresse unzulässig: nicht wiederholen
+    stoerung_melden(abo, fehler.code)
+except webhook_ziel.AbrufFehler as fehler:   # Abruf gescheitert: wiederholen
+    erneut_einplanen(abo, fehler.code)
+else:
+    zugestellt = 200 <= antwort.status < 300  # auch 3xx zählt nicht — gefolgt wird nie
+
+# In einer async-Route (Bild holen, größere Grenze als Konstante):
+antwort = await webhook_ziel.abrufen_async(bild_url, hoechstgroesse=5 * 1024 * 1024)
+```
+
+Wer bei seinem `httpx`-Client bleiben muss (Verbindungs-Pool, Streaming):
+
+```python
+ziel = await webhook_ziel.aufloesen_async(abo.url)
+deckel = webhook_ziel.Deckel()
+async with asyncio.timeout(10):                        # httpx kennt nur Fristen je Phase
+    async with httpx.AsyncClient(trust_env=False) as client:   # nie verify=False
+        async with client.stream("POST", **webhook_ziel.httpx_anfrage(ziel), content=rumpf) as antwort:
+            async for stueck in antwort.aiter_raw():   # .content und .text lesen ohne Grenze
+                deckel.nimm(stueck)
+```
+
+Ohne HTTP — der Verbindungstest für den Mailserver eines Kunden:
+
+```python
+class GepruefterSMTP(smtplib.SMTP):
+    def _get_socket(self, host, port, timeout):
+        return webhook_ziel.verbindung_oeffnen(host, port, frist_s=timeout)
+
+class GepruefterSMTPSSL(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        roh = webhook_ziel.verbindung_oeffnen(host, port, frist_s=timeout)
+        return self.context.wrap_socket(roh, server_hostname=self._host)
+
+kontext = ssl.create_default_context()
+with GepruefterSMTP(host, 587, timeout=10) as smtp:
+    smtp.starttls(context=kontext)
+```
+
+`context=ssl.create_default_context()` ist dabei Pflicht, bei `starttls` wie
+bei `SMTP_SSL`: Die Vorgabe von `smtplib` prüft das Zertifikat **nicht**
+(`tests/test_webhook_abruf.py` hält das fest).
+
+#### Der Wächter in der App
+
+Ein Baustein, den man umgehen kann, ohne dass es auffällt, wird umgangen —
+`httpx.get(url)` ist kürzer. `quelltext_funde` meldet jeden Abruf über `httpx`,
+`requests`, `aiohttp`, `urllib.request`, `feedparser` und jede Verbindung über
+`smtplib`, `imaplib`, `socket.create_connection` und Verwandte, deren Adresse
+nicht im Code feststeht, dazu jedes `verify=False`. Ein Test in der App:
+
+```python
+ERLAUBT = {  # Datei und Funktion — Zeilen wandern. Jede Ausnahme mit Grund.
+    ("app/connectors/mailanbieter.py", "MailClient._anfrage"): "Basis aus den Einstellungen, Pfade aus dem Code",
+}
+
+def test_kein_abruf_am_baustein_vorbei():
+    gefunden = set()
+    for datei in sorted(Path("app").rglob("*.py")):
+        for fund in webhook_ziel.quelltext_funde(datei.read_text(encoding="utf-8")):
+            gefunden.add((datei.as_posix(), fund.funktion))
+    assert gefunden - set(ERLAUBT) == set()
+    assert set(ERLAUBT) - gefunden == set()            # Ausnahme ohne Stelle: streichen
+```
+
+**Was in `ERLAUBT` gehört:** eine Adresse, die der Betreiber festlegt und die
+der Wächter nur nicht als fest erkennt (Attribut eines Clients, Argument mit
+fester Vorgabe), und eine Adresse aus der Antwort eines Anbieters, dem die App
+ohnehin ihren Schlüssel gibt. **Was nie hineingehört:** alles, was ein Kunde,
+ein Besucher oder ein fremdes Dokument bestimmt — Webhook-, Bild- und
+Feed-Adresse, Sitemap, Metadaten einer Seite, der Server eines
+Verbindungstests. Auch dann nicht, wenn eine eigene Prüfung davorsteht: Die
+eigene Prüfung ist Falle 6.
+
+Kein Fund heißt nicht „sicher“. Ein Client, der ohne Typangabe als Argument
+hereingereicht wird, und ein fremdes SDK mit eigener `base_url` fallen dem
+Wächter nicht auf.
+
+Den Weg über den Baustein erkennt der Wächter nur, wenn der Aufruf direkt im
+`**` steht: `client.stream("GET", **webhook_ziel.httpx_anfrage(ziel))`. Liegt
+das Ergebnis erst in einer Variablen (`anfrage = webhook_ziel.httpx_anfrage(ziel)`,
+dann `**anfrage`), meldet er `abruf:adresse_nicht_fest` — eine Variable lässt
+sich zwischen Zuweisung und Abruf ändern. Den Aufruf ins `**` schreiben, nicht
+die Stelle in `ERLAUBT` eintragen.
+
+#### Gegenprobe
+
+`tests/test_webhook_abruf.py` ruft gegen einen echten Server auf 127.0.0.1 ab
+und merkt sich, **wohin** der Baustein verbinden wollte; jeder Griff zum
+echten Resolver wird notiert. Jeder Abruf läuft gegen jede übliche Rahmung der
+Antwort (Länge mit angekündigtem Schluss, HTTP/1.0 mit und ohne Länge, in
+Stücken), mit und ohne TLS. Der Wächter hat eine Tabelle fester und eine
+Tabelle nicht fester Adressen; dieses Paket besteht ihn selbst, ohne Ausnahme.
+`openssl` muss für den TLS-Teil installiert sein — fehlt es, scheitert der
+Test, statt übersprungen zu werden.
+
+
+## `vertragsende.py` — Umsetzung nur mit Nachweis
+
+Das Formular für Kündigung und Widerruf kennt keine Anmeldung — das verlangt
+das Gesetz. Eine eingetippte Adresse belegt deshalb nicht, dass die Erklärung
+vom Vertragspartner kommt. Umgesetzt wird erst mit Nachweis; bis dahin ist die
+Erklärung zugegangen und geplant, aber nicht ausgeführt (Entscheidungen 8 bis
+10 im Modulkopf):
+
+| Regel | Im Baustein |
+|---|---|
+| Eine eingetippte Adresse ist kein Nachweis | `entscheide(…, sitzung_adressen=…)`: Verträge ohne Nachweis stehen in `Entscheidung.vorgesehen`, **nicht** in `schritte`; Zustand `AWAITING_CONFIRMATION`. Ohne den Parameter gilt die sichere Vorgabe: nichts wird umgesetzt |
+| Der Nachweis gilt je Vertrag | Sitzung zählt nur, wenn eine **bestätigte** Adresse des angemeldeten Kontos in `Vertrag.emails` steht |
+| Der Eingang wahrt die Frist | `nach_bestaetigung(vorgesehen=…)` setzt den Plan vom Eingang um und rechnet nichts neu |
+| Ohne Sitzung nie Erstattung von selbst | `Massnahme.END_NOW` (beenden, nichts erstatten) + `Pruefgrund.REFUND_WITHOUT_SESSION` bzw. `RENEWED_SINCE_RECEIPT` → Zustand `REVIEW` |
+| Unbestätigt verfällt nicht | `ohne_bestaetigung()` nach `BESTAETIGUNGSFRIST` (7 Tage) → `REVIEW` mit `NOT_CONFIRMED` |
+| Fremder Freitext in keiner Mail an eine frei gewählte Adresse | `mail_zeigt_freitext(nachweis)`; Vorlage `contract_notice_receipt` für den Eingang; `Fehler.INVALID_CHARACTERS` für Steuerzeichen |
+
+### Umstieg in der App
+
+```python
+from apps121_core import vertragsende
+from apps121_core.vertragsende import Nachweis, Status
+
+# Beim Eingang (Worker) — neu ist nur der letzte Parameter:
+entscheidung = vertragsende.entscheide(
+    art=art, zeitpunkt=zeitpunkt, wunschdatum=wunschdatum, zuordnung=zuordnung, eingang=zeile.received_at,
+    sitzung_adressen=bestaetigte_adressen(zeile.user_id),   # leer ohne Anmeldung
+)
+zeile.result["planned"] = als_json(entscheidung.vorgesehen)
+umsetzen(entscheidung.schritte)                              # nie .vorgesehen
+if entscheidung.status is Status.AWAITING_CONFIRMATION:
+    token = neues_token()                                    # nur der Hash in die Tabelle
+    zeile.confirm_valid_until = vertragsende.bestaetigung_gueltig_bis(zeile.received_at)
+mail("contract_notice_confirmation" if entscheidung.nachweis is Nachweis.SESSION else "contract_notice_receipt",
+     freitext=vertragsende.mail_zeigt_freitext(entscheidung.nachweis))
+
+# POST …/contracts/notices/confirm {token}
+if fehler := vertragsende.darf_bestaetigen(status=zeile.status, gueltig_bis=zeile.confirm_valid_until, jetzt=jetzt):
+    raise HTTPException(...)                                 # 409 not_confirmable / 410 confirmation_expired
+entscheidung = vertragsende.nach_bestaetigung(
+    art=zeile.kind, vorgesehen=aus_json(zeile.result["planned"]), vertraege=laufende_vertraege(zeile), jetzt=jetzt,
+)
+umsetzen(entscheidung.schritte)                              # END_NOW: beenden, NICHT erstatten
+
+# Beat-Lauf, täglich, mit Sperre:
+if entscheidung := vertragsende.ohne_bestaetigung(status=zeile.status, gueltig_bis=zeile.confirm_valid_until, jetzt=jetzt):
+    zeile.status = entscheidung.status                       # review / not_confirmed → Mail an den Support
+```
+
+Drei Stellen, an denen der Umstieg schiefgeht:
+
+1. **`sitzung_adressen` aus dem Formular füllen.** Dann zählt die eingetippte
+   Adresse doch als Nachweis. Hinein gehören nur Adressen, die das angemeldete
+   Konto bestätigt hat.
+2. **`END_NOW` wie `END_NOW_REFUND` behandeln.** Der Worker MUSS für jede
+   Maßnahme einen eigenen Zweig haben und bei einer unbekannten laut scheitern
+   — ein `else`, das erstattet, macht die Regel wirkungslos.
+3. **Beim Klick neu entscheiden** (`entscheide()` statt `nach_bestaetigung()`).
+   Dann zählt der Klick als Eingang, und ein Widerruf vom letzten Tag der Frist
+   ist verspätet.
+
+### Gegenprobe
+
+`tests/test_vertragsende_nachweis.py` schließt mit dem Aufruf ohne
+`sitzung_adressen` — eingetippte Adresse, Widerruf in der Frist — und
+verlangt, dass er keinen Schritt liefert. Ein zweiter Test geht alle Wege ohne
+Sitzung durch (Eingang, Bestätigung früh und spät, Verfall) und verlangt, dass
+`END_NOW_REFUND` in keinem vorkommt. Die Tests in `tests/test_vertragsende.py`
+prüfen Fristen und Zeitpunkte ausdrücklich „aus der Sitzung des
+Vertragspartners“.
 
 
 ## `platzhalter.py` — warum es das gibt
